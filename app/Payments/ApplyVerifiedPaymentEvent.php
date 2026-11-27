@@ -6,12 +6,17 @@ use App\Models\Booking;
 use App\Models\CourtResource;
 use App\Models\Payment;
 use App\Models\PaymentTransition;
+use App\Models\OpenPlay;
+use App\Models\OpenPlayParticipant;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 class ApplyVerifiedPaymentEvent
 {
-    public function __construct(private readonly ApplyPaymentTransition $transitions) {}
+    public function __construct(
+        private readonly ApplyPaymentTransition $transitions,
+        private readonly ApplyOpenPlayPaymentTransition $openPlayTransitions,
+    ) {}
 
     /** @return 'processed'|'duplicate'|'review' */
     public function handle(
@@ -35,12 +40,22 @@ class ApplyVerifiedPaymentEvent
                 throw (new ModelNotFoundException)->setModel(Payment::class, [$event->paymentReference]);
             }
 
+            if ($payment->open_play_participant_id !== null) {
+                return $this->applyOpenPlayPayment($payment, $event, $source, $externalEventId);
+            }
+
             $booking = $payment->booking()->firstOrFail();
             CourtResource::query()->whereKey($booking->resource_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::query()->whereKey($booking->getKey())->lockForUpdate()->firstOrFail();
             $payment = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($this->eventExists($externalEventId)) {
+            // This must be a locking (current) read. A plain consistent read
+            // keeps the transaction snapshot that was established before it
+            // waited on the resource, booking, and payment locks. In that
+            // case a concurrent delivery can miss the transition that the
+            // first worker just committed and attempt to insert the same
+            // external event ID below.
+            if ($this->eventExists($externalEventId, lockForUpdate: true)) {
                 return 'duplicate';
             }
 
@@ -111,6 +126,71 @@ class ApplyVerifiedPaymentEvent
         }, 5);
     }
 
+    private function applyOpenPlayPayment(
+        Payment $payment,
+        VerifiedPaymentEvent $event,
+        string $source,
+        string $externalEventId,
+    ): string {
+        $participant = OpenPlayParticipant::query()
+            ->whereKey($payment->open_play_participant_id)
+            ->firstOrFail();
+        $openPlay = OpenPlay::query()->whereKey($participant->open_play_id)->lockForUpdate()->firstOrFail();
+        $participant = OpenPlayParticipant::query()->whereKey($participant->getKey())->lockForUpdate()->firstOrFail();
+        $payment = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($this->eventExists($externalEventId, lockForUpdate: true)) {
+            return 'duplicate';
+        }
+
+        $problem = $this->validateEvent($payment, $event);
+        $metadata = ['amount' => $event->amount, 'currency' => $event->currency, ...$event->metadata];
+        if ($problem !== null) {
+            $payment->update(['requires_review' => true, 'review_reason' => $problem]);
+            $payment->transitions()->create([
+                'from_status' => $payment->status,
+                'to_status' => $payment->status,
+                'source' => $source,
+                'external_event_id' => $externalEventId,
+                'note' => $problem,
+                'metadata' => $metadata,
+            ]);
+
+            return 'review';
+        }
+
+        if ($payment->provider_reference === null) {
+            $payment->update(['provider_reference' => $event->providerReference]);
+        }
+        if ($payment->provider_payment_reference === null && $event->providerPaymentReference !== null) {
+            $payment->update(['provider_payment_reference' => $event->providerPaymentReference]);
+        }
+        if ($payment->status === $event->status) {
+            $payment->transitions()->create([
+                'from_status' => $payment->status,
+                'to_status' => $payment->status,
+                'source' => $source,
+                'external_event_id' => $externalEventId,
+                'note' => 'Provider status was already applied.',
+                'metadata' => $metadata,
+            ]);
+
+            return $payment->requires_review ? 'review' : 'duplicate';
+        }
+
+        $updated = $this->openPlayTransitions->handleLocked(
+            $payment,
+            $participant,
+            $openPlay,
+            $event->status,
+            $source,
+            externalEventId: $externalEventId,
+            metadata: $metadata,
+        );
+
+        return $updated->requires_review ? 'review' : 'processed';
+    }
+
     /** Apply one provider event to every child hold of a grouped reservation. */
     private function applyGroupedPayment(Payment $payment, VerifiedPaymentEvent $event, string $source, string $externalEventId, array $metadata): string
     {
@@ -150,11 +230,15 @@ class ApplyVerifiedPaymentEvent
         return 'processed';
     }
 
-    private function eventExists(string $externalEventId): bool
+    private function eventExists(string $externalEventId, bool $lockForUpdate = false): bool
     {
-        return PaymentTransition::query()
-            ->where('external_event_id', $externalEventId)
-            ->exists();
+        $query = PaymentTransition::query()->where('external_event_id', $externalEventId);
+
+        if ($lockForUpdate) {
+            $query->lockForUpdate();
+        }
+
+        return $query->exists();
     }
 
     private function validateEvent(Payment $payment, VerifiedPaymentEvent $event): ?string

@@ -2,9 +2,11 @@
 
 namespace App\Bookings;
 
+use App\Enums\OpenPlayParticipantStatus;
 use App\Models\Booking;
 use App\Models\CourtAvailabilityBlock;
 use App\Models\CourtResource;
+use App\Models\OpenPlay;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeZone;
@@ -92,9 +94,11 @@ class AvailabilityService
         CarbonInterface $startAt,
         CarbonInterface $endAt,
         ?CarbonInterface $at = null,
+        ?int $ignoreOpenPlayId = null,
     ): bool {
         return $this->hasBookingConflict($resourceId, $startAt, $endAt, $at)
-            || $this->hasAvailabilityBlockConflict($resourceId, $startAt, $endAt);
+            || $this->hasAvailabilityBlockConflict($resourceId, $startAt, $endAt)
+            || $this->hasOpenPlayConflict($resourceId, $startAt, $endAt, $ignoreOpenPlayId);
     }
 
     public function hasBookingConflict(
@@ -120,6 +124,20 @@ class AvailabilityService
             ->where('resource_id', $resourceId)
             ->active()
             ->overlapping($startAt, $endAt)
+            ->exists();
+    }
+
+    public function hasOpenPlayConflict(
+        int $resourceId,
+        CarbonInterface $startAt,
+        CarbonInterface $endAt,
+        ?int $ignoreId = null,
+    ): bool {
+        return OpenPlay::query()
+            ->where('resource_id', $resourceId)
+            ->blocking($ignoreId)
+            ->where('starts_at', '<', $endAt)
+            ->where('ends_at', '>', $startAt)
             ->exists();
     }
 
@@ -166,6 +184,20 @@ class AvailabilityService
             ->active()
             ->overlapping($day->utc(), $queryEnd->utc())
             ->get(['starts_at', 'ends_at']);
+        $openPlays = OpenPlay::query()
+            ->where('resource_id', $resource->getKey())
+            ->blocking()
+            ->where('starts_at', '<', $queryEnd->utc())
+            ->where('ends_at', '>', $day->utc())
+            // The availability grid is also a discovery surface. Count committed
+            // players in the same query so each Open Play block can show an
+            // accurate attendee count without making a query for every slot.
+            ->withCount(['participants as joined_count' => fn ($query) => $query->whereIn('status', [
+                OpenPlayParticipantStatus::Confirmed,
+                OpenPlayParticipantStatus::CheckedIn,
+                OpenPlayParticipantStatus::NoShow,
+            ])])
+            ->get(['id', 'reference', 'title', 'starts_at', 'ends_at', 'price_per_player', 'capacity']);
 
         $slots = collect();
         $now = CarbonImmutable::now($timezone);
@@ -198,7 +230,11 @@ class AvailabilityService
                         durationMinutes: $durationMinutes,
                     );
                     $price = $this->prices->quote($resource, $durationMinutes, window: $window);
-                    $available = $cursor->greaterThan($now) && ! $blockers->contains(
+                    $openPlay = $openPlays->first(
+                        fn (OpenPlay $session) => $session->starts_at->lessThan($end->utc())
+                            && $session->ends_at->greaterThan($cursor->utc()),
+                    );
+                    $available = $cursor->greaterThan($now) && $openPlay === null && ! $blockers->contains(
                         fn (Booking $booking) => $booking->start_at->lessThan($end->utc())
                             && $booking->end_at->greaterThan($cursor->utc()),
                     ) && ! $courtBlocks->contains(
@@ -231,6 +267,14 @@ class AvailabilityService
                         'unit_price' => $price['unit_price'],
                         'total_amount' => $price['total_amount'],
                         'has_time_based_price' => $price['pricing_rule_snapshot'] !== null,
+                        'open_play' => $openPlay === null ? null : [
+                            'reference' => $openPlay->reference,
+                            'title' => $openPlay->title,
+                            'url' => route('marketplace.open-plays.show', $openPlay->reference),
+                            'price_per_player' => $openPlay->price_per_player,
+                            'joined_count' => $openPlay->joined_count,
+                            'capacity' => $openPlay->capacity,
+                        ],
                     ]);
                     $cursor = $cursor->addMinutes($increment);
                 }

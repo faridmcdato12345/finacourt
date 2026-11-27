@@ -8,6 +8,8 @@ use App\Enums\PaymentStatus;
 use App\Enums\RefundRequestStatus;
 use App\Models\Booking;
 use App\Models\CourtResource;
+use App\Models\OpenPlay;
+use App\Models\OpenPlayParticipant;
 use App\Models\Payment;
 use App\Models\RefundRequest;
 use App\Models\User;
@@ -19,12 +21,17 @@ class RecordExternalRefund
 {
     public function __construct(
         private readonly ApplyPaymentTransition $transitions,
+        private readonly ApplyOpenPlayPaymentTransition $openPlayTransitions,
         private readonly RefundNotifier $notifications,
     ) {}
 
     public function handle(Payment $payment, User $admin, string $externalReference, ?string $note = null): Payment
     {
         abort_unless($admin->is_platform_admin, 403);
+
+        if ($payment->open_play_participant_id !== null) {
+            return $this->handleOpenPlay($payment, $admin, $externalReference, $note);
+        }
 
         $refundRequest = null;
         $payment = DB::transaction(function () use ($payment, $admin, $externalReference, $note, &$refundRequest): Payment {
@@ -96,5 +103,39 @@ class RecordExternalRefund
         }
 
         return $payment;
+    }
+
+    private function handleOpenPlay(Payment $payment, User $admin, string $externalReference, ?string $note): Payment
+    {
+        return DB::transaction(function () use ($payment, $admin, $externalReference, $note): Payment {
+            $initialParticipant = OpenPlayParticipant::query()
+                ->whereKey($payment->open_play_participant_id)
+                ->firstOrFail();
+            $openPlay = OpenPlay::query()->whereKey($initialParticipant->open_play_id)->lockForUpdate()->firstOrFail();
+            $participant = OpenPlayParticipant::query()->whereKey($initialParticipant->getKey())->lockForUpdate()->firstOrFail();
+            $payment = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($payment->mode !== PaymentMode::HostedCheckout || $payment->status !== PaymentStatus::Paid) {
+                throw ValidationException::withMessages([
+                    'payment' => 'Only a paid online checkout can be recorded as externally refunded.',
+                ]);
+            }
+
+            $payment->update([
+                'requires_review' => false,
+                'review_reason' => null,
+            ]);
+
+            return $this->openPlayTransitions->handleLocked(
+                $payment,
+                $participant,
+                $openPlay,
+                PaymentStatus::Refunded,
+                'platform_external_refund',
+                $admin,
+                note: $note ?: 'Full refund completed outside FinACourt.',
+                metadata: ['external_refund_reference' => $externalReference],
+            );
+        }, 5);
     }
 }

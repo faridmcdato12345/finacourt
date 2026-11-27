@@ -55,6 +55,12 @@ class PwaNotificationTest extends TestCase
         $this->assertStringContainsString("'/owner', '/platform', '/player', '/booking'", $worker);
         $this->assertStringContainsString("'/venues'", $worker);
         $this->assertStringContainsString("response.headers.get('x-pwa-cache') === 'public-short'", $worker);
+        $this->assertStringContainsString('arrayBufferToBase64Url', $registration);
+        $this->assertStringContainsString("registration.showNotification('FinACourt device test'", $registration);
+        $this->assertStringContainsString('form[action="/logout"]', $registration);
+        $this->assertStringContainsString("'/account/notifications/push-subscriptions/current'", $registration);
+        $this->assertStringContainsString('keepalive: true', $registration);
+        $this->assertStringContainsString('requested.origin === self.location.origin', $worker);
         $this->assertStringContainsString('Reservations cannot be created offline', $offline);
         $this->assertStringNotContainsString('backgroundSync', $worker);
     }
@@ -114,7 +120,7 @@ class PwaNotificationTest extends TestCase
         $this->actingAs($player)->post(route('player.bookings.confirm', $booking->reference))->assertRedirect();
         $this->actingAs($player)->post(route('player.bookings.confirm', $booking->reference))->assertRedirect();
 
-        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame(1, $player->notifications()->count());
         $this->assertNotNull($booking->refresh()->confirmation_notified_at);
         $this->assertSame('booking_confirmed', $player->notifications()->firstOrFail()->data['kind']);
     }
@@ -146,13 +152,13 @@ class PwaNotificationTest extends TestCase
         [$organization, $venue, $resource] = $this->inventory();
         $duePlayer = User::factory()->create();
         $cancelledPlayer = User::factory()->create();
-        $due = $this->booking($organization, $venue, $resource, $duePlayer, now()->addDay());
+        $due = $this->booking($organization, $venue, $resource, $duePlayer, now()->addHour());
         $this->booking(
             $organization,
             $venue,
             $resource,
             $cancelledPlayer,
-            now()->addDay(),
+            now()->addHour(),
             BookingStatus::Cancelled,
         );
 
@@ -174,9 +180,11 @@ class PwaNotificationTest extends TestCase
         {
             public int $sent = 0;
 
-            public function send(User $user, array $payload): void
+            public function send(User $user, array $payload): int
             {
                 $this->sent++;
+
+                return 1;
             }
         };
         $this->app->instance(WebPushGateway::class, $push);

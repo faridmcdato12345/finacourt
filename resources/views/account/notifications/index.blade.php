@@ -1,0 +1,17 @@
+@extends('layouts.marketplace')
+
+@section('content')
+    <section class="border-b border-slate-200 bg-white"><div class="mx-auto max-w-4xl px-5 py-9 sm:px-8 sm:py-12"><div class="flex flex-wrap items-center justify-between gap-3"><a href="{{ route('player.bookings.index') }}" class="text-sm font-semibold text-court-700">← My bookings</a><a href="{{ route('notifications.settings.edit') }}" class="rounded-xl border border-court-200 bg-court-50 px-4 py-2.5 text-sm font-semibold text-court-800">Notification settings</a></div><p class="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-court-700">Your updates</p><h1 class="mt-2 text-4xl font-semibold tracking-tight">Notifications</h1><p class="mt-3 text-slate-500">Private booking, payment, refund, and game-day updates for your FinACourt account.</p></div></section>
+    <section class="mx-auto max-w-4xl px-5 py-8 sm:px-8 sm:py-12">
+        @if (session('status'))<p role="status" class="mb-5 rounded-xl border border-court-200 bg-court-50 px-4 py-3 text-sm font-medium text-court-900">{{ session('status') }}</p>@endif
+        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6"><div><h2 class="font-semibold text-slate-950">All updates</h2><p class="mt-1 text-sm text-slate-500">{{ $unreadCount ? $unreadCount.' unread '.Str::plural('notification', $unreadCount) : 'You are all caught up.' }}</p></div>@if($unreadCount)<form method="post" action="{{ route('notifications.read-all') }}">@csrf @method('PATCH')<button class="min-h-11 rounded-xl border border-court-200 bg-court-50 px-4 py-2 text-sm font-semibold text-court-800 hover:bg-court-100">Mark all read</button></form>@endif</div>
+            @forelse ($notifications as $notification)
+                <article class="flex gap-3 border-b border-slate-100 px-5 py-5 last:border-0 sm:px-6 {{ $notification['read_at'] ? '' : 'bg-court-50/50' }}"><span class="mt-2 size-2 shrink-0 rounded-full {{ $notification['read_at'] ? 'bg-slate-200' : 'bg-court-500' }}"></span><div class="min-w-0 flex-1"><p class="text-[10px] font-bold uppercase tracking-[0.14em] text-court-700">{{ str($notification['category'])->replace('_', ' ')->title() }}</p><h3 class="mt-1 font-semibold text-slate-950">{{ $notification['title'] }}</h3><p class="mt-1 text-sm leading-6 text-slate-600">{{ $notification['message'] }}</p><time class="mt-2 block text-xs text-slate-400" datetime="{{ $notification['created_at'] }}">{{ $notification['created_human'] }}</time></div><a href="{{ $notification['open_url'] }}" class="self-center rounded-xl bg-court-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-court-800">{{ $notification['action_label'] }}</a></article>
+            @empty
+                <div class="px-6 py-16 text-center"><h2 class="text-lg font-semibold text-slate-900">No notifications yet</h2><p class="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-500">When something changes with a booking, payment, refund, or upcoming game, you will see it here.</p><a href="{{ route('marketplace.courts.index') }}" class="mt-5 inline-flex rounded-xl bg-court-700 px-4 py-2.5 text-sm font-semibold text-white">Find a court</a></div>
+            @endforelse
+        </div>
+        @if ($notifications->hasPages())<div class="mt-6">{{ $notifications->links() }}</div>@endif
+    </section>
+@endsection

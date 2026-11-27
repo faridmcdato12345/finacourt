@@ -31,7 +31,7 @@
 
             @if (session('status'))<p role="status" aria-live="polite" class="rounded-xl bg-court-50 px-4 py-3 text-sm font-medium text-court-800">{{ session('status') }}</p>@endif
             @if ($availabilityError)
-                <div class="rounded-2xl border border-red-200 bg-red-50 p-5"><h2 class="font-semibold text-red-900">This time cannot be held</h2><p class="mt-2 text-sm leading-6 text-red-700">{{ $availabilityError }}</p><a href="{{ route('marketplace.venues.show', $venue->slug) }}#availability" class="mt-4 inline-block font-semibold text-red-800">Choose another time →</a></div>
+                <div data-testid="booking-conflict-feedback" role="alert" tabindex="-1" class="rounded-2xl border border-red-200 bg-red-50 p-5"><h2 class="font-semibold text-red-900">This time cannot be held</h2><p class="mt-2 text-sm leading-6 text-red-700">{{ $availabilityError }}</p><a href="{{ route('marketplace.venues.show', $venue->slug) }}#availability" class="mt-4 inline-block font-semibold text-red-800">Choose another time →</a></div>
             @else
                 @guest
                     <form action="{{ route('player.guest-access.store', $venue->slug) }}" method="post" class="app-card p-5 sm:p-6">
@@ -47,7 +47,7 @@
                         <h2 class="mt-2 text-xl font-semibold">Continue with email</h2>
                         <p class="mt-2 text-sm leading-6 text-slate-600">We’ll email a secure sign-in link. No password needed.</p>
 
-                        @if ($errors->any())<div class="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first() }}</div>@endif
+                        @if ($errors->any())<div data-testid="booking-conflict-feedback" role="alert" tabindex="-1" class="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first() }}</div>@endif
                         <label class="mt-6 block"><span class="text-sm font-medium">Email address</span><input name="email" type="email" value="{{ old('email') }}" autocomplete="email" required autofocus class="mt-2 w-full rounded-xl border-slate-300 px-4 py-3"></label>
                         <button data-loading-label="Sending secure link…" class="mt-6 min-h-12 w-full rounded-xl bg-court-700 px-5 py-3.5 font-semibold text-white hover:bg-court-800">Continue with email</button>
                         <p class="mt-4 text-center text-xs leading-5 text-slate-500">The secure link expires in {{ config('auth.passwordless.expire') }} minutes. We’ll ask for the remaining booking details after your email is confirmed.</p>

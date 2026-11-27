@@ -50,6 +50,12 @@ class Organization extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /** @return HasMany<OpenPlay, $this> */
+    public function openPlays(): HasMany
+    {
+        return $this->hasMany(OpenPlay::class);
+    }
+
     /** @return HasMany<CourtAvailabilityBlock, $this> */
     public function availabilityBlocks(): HasMany
     {

@@ -16,7 +16,7 @@ class SendBookingReminders extends Command
 
     public function handle(BookingNotifier $notifier): int
     {
-        $hours = max(2, (int) config('notifications.booking_reminder_hours'));
+        $hours = max(1, (int) config('notifications.booking_reminder_hours'));
         $from = now()->addHours($hours)->subHour();
         $until = now()->addHours($hours)->addHour();
         $sent = 0;

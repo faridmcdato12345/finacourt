@@ -35,7 +35,7 @@
         };
     @endphp
 
-    <section data-player-game-pass-hero class="relative overflow-hidden bg-court-950 text-white">
+    <section data-player-game-pass-hero data-testid="player-booking-status" data-status="{{ $status->value }}" class="relative overflow-hidden bg-court-950 text-white">
         @if ($coverPhotoUrl)
             <img src="{{ $coverPhotoUrl }}" alt="" aria-hidden="true" decoding="async" class="absolute inset-0 size-full object-cover opacity-35">
         @else
@@ -84,14 +84,14 @@
             @if ($errors->any())<p role="alert" class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">{{ $errors->first() }}</p>@endif
 
             @if ($isGroupedReservation)
-                <section class="rounded-3xl border border-court-200 bg-court-50 p-5 sm:p-6">
+                <section data-testid="player-grouped-booking" class="rounded-3xl border border-court-200 bg-court-50 p-5 sm:p-6">
                     <p class="eyebrow">Your selected courts</p>
                     <h2 class="mt-2 text-xl font-semibold text-court-950">{{ $groupBookings->count() }} courts in one reservation</h2>
                     <div class="mt-5 grid gap-3 sm:grid-cols-2">
                         @foreach ($groupBookings as $groupBooking)
                             @php($groupStart = $groupBooking->start_at->setTimezone($groupBooking->timezone))
                             @php($groupEnd = $groupBooking->end_at->setTimezone($groupBooking->timezone))
-                            <article class="rounded-2xl border border-court-100 bg-white p-4">
+                            <article data-testid="player-grouped-booking-item" data-resource="{{ $groupBooking->resource->id }}" class="rounded-2xl border border-court-100 bg-white p-4">
                                 <p class="font-semibold text-slate-950">{{ $groupBooking->resource->name }}</p>
                                 <p class="mt-1 text-sm text-slate-600">{{ $groupBooking->resource->sport->name }} · {{ $groupStart->format('D, M j · H:i') }}–{{ $groupEnd->format('H:i') }}</p>
                                 <p class="mt-2 text-sm font-semibold text-court-800">₱{{ number_format((float) $groupBooking->player_total_amount, 2) }}</p>
@@ -145,10 +145,10 @@
             @endif
 
             @if ($payment?->requires_review)
-                <div class="rounded-3xl border border-amber-200 bg-amber-50 p-5 sm:p-6"><div class="flex items-start gap-3"><span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-amber-200 text-amber-900">!</span><div><h2 class="font-semibold text-amber-950">Let’s double-check your payment</h2><p class="mt-2 text-sm leading-6 text-amber-800">A payment update arrived after the reservation changed. Please contact the venue before relying on this game pass.</p></div></div></div>
+                <div data-testid="player-payment-review-required" role="alert" class="rounded-3xl border border-amber-200 bg-amber-50 p-5 sm:p-6"><div class="flex items-start gap-3"><span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-amber-200 text-amber-900">!</span><div><h2 class="font-semibold text-amber-950">Let’s double-check your payment</h2><p class="mt-2 text-sm leading-6 text-amber-800">A payment update arrived after the reservation changed. Please contact the venue before relying on this game pass.</p></div></div></div>
             @endif
             @if ($status === App\Enums\BookingStatus::Hold)
-                <div data-player-hold-card class="relative overflow-hidden rounded-3xl border border-amber-200 bg-[linear-gradient(120deg,#fffbeb_0%,#ffffff_75%)] p-5 sm:p-6">
+                <div data-player-hold-card data-testid="player-booking-pending" class="relative overflow-hidden rounded-3xl border border-amber-200 bg-[linear-gradient(120deg,#fffbeb_0%,#ffffff_75%)] p-5 sm:p-6">
                     <div aria-hidden="true" class="absolute -right-10 -top-10 size-32 rounded-full border-[18px] border-amber-100"></div>
                     <div class="relative">
                         <p class="text-xs font-semibold uppercase tracking-[0.16em] text-amber-700">Your time is in the locker</p>
@@ -180,7 +180,7 @@
                     </div>
                 </div>
             @elseif ($status === App\Enums\BookingStatus::Confirmed)
-                <div data-booking-celebration @if ($gameEnded) data-post-game-message @endif class="rounded-3xl border border-court-200 bg-[linear-gradient(120deg,#f0f9ff_0%,#ffffff_78%)] p-5 sm:p-6">
+                <div data-booking-celebration data-testid="player-booking-confirmed" @if ($gameEnded) data-post-game-message @endif class="rounded-3xl border border-court-200 bg-[linear-gradient(120deg,#f0f9ff_0%,#ffffff_78%)] p-5 sm:p-6">
                     <div aria-hidden="true" class="player-confetti"><span></span><span></span><span></span><span></span><span></span><span></span></div>
                     <div class="relative">
                         @if ($gameEnded)
@@ -314,7 +314,7 @@
             @if ($canCancel)
                 <details class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
                     <summary class="cursor-pointer list-none font-semibold text-slate-700">Can’t make this game? <span data-details-icon class="float-right text-slate-400">＋</span></summary>
-                    <form action="{{ route('player.bookings.cancel', $booking->reference) }}" method="post" data-requires-online class="mt-4 border-t border-slate-100 pt-4">
+                    <form data-testid="player-booking-cancel-form" action="{{ route('player.bookings.cancel', $booking->reference) }}" method="post" data-requires-online class="mt-4 border-t border-slate-100 pt-4">
                         @csrf
                         @method('PATCH')
                         @if ($payment?->mode === App\Enums\PaymentMode::HostedCheckout && $paymentStatus === App\Enums\PaymentStatus::Paid)

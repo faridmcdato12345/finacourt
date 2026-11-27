@@ -13,6 +13,8 @@ use App\Models\AnalyticsEvent;
 use App\Models\Booking;
 use App\Models\CourtResource;
 use App\Models\Promotion;
+use App\Models\OpenPlay;
+use App\Models\OpenPlayParticipant;
 use App\Models\Venue;
 use App\Models\VenueDirectoryListing;
 use App\Models\VisibilityLink;
@@ -163,6 +165,42 @@ class AnalyticsRecorder
             metadata: ['availability_date' => $date],
             scope: "resource:{$resource->getKey()}:date:{$date}",
         );
+    }
+
+    public function recordOpenPlayViewed(Request $request, OpenPlay $openPlay): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayViewed, $openPlay, request: $request, scope: 'view');
+    }
+
+    public function recordOpenPlayJoinStarted(Request $request, OpenPlayParticipant $participant): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayJoinStarted, $participant->openPlay, $participant, $request, 'join-started');
+    }
+
+    public function recordOpenPlayJoinPaid(OpenPlayParticipant $participant): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayJoinPaid, $participant->openPlay, $participant, scope: 'join-paid');
+    }
+
+    public function recordOpenPlayJoinFailed(OpenPlayParticipant $participant): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayJoinFailed, $participant->openPlay, $participant, scope: 'join-failed');
+    }
+
+    public function recordOpenPlayFull(OpenPlay $openPlay): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayFull, $openPlay, scope: 'full');
+    }
+
+    public function recordOpenPlayCancellation(OpenPlay $openPlay, ?OpenPlayParticipant $participant = null): void
+    {
+        $scope = $participant === null ? 'session-cancelled' : 'participant-cancelled';
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayCancelled, $openPlay, $participant, scope: $scope);
+    }
+
+    public function recordOpenPlayNoShow(OpenPlayParticipant $participant): void
+    {
+        $this->recordOpenPlay(AnalyticsEventType::OpenPlayNoShow, $participant->openPlay, $participant, scope: 'no-show');
     }
 
     public function recordPromotionImpression(Request $request, Promotion $promotion): bool
@@ -388,6 +426,39 @@ class AnalyticsRecorder
         }
 
         return hash_hmac('sha256', $token, (string) config('app.key'));
+    }
+
+    private function recordOpenPlay(
+        AnalyticsEventType $type,
+        OpenPlay $openPlay,
+        ?OpenPlayParticipant $participant = null,
+        ?Request $request = null,
+        string $scope = '',
+    ): void {
+        $now = now('UTC');
+        $visitorHash = $request === null ? null : $this->visitorHash($request);
+        $source = $request === null
+            ? ['source' => AcquisitionSource::Direct, 'detail' => null]
+            : $this->attribution->current($request);
+
+        AnalyticsEvent::query()->insertOrIgnore([[
+            'organization_id' => $openPlay->organization_id,
+            'venue_id' => $openPlay->venue_id,
+            'resource_id' => $openPlay->resource_id,
+            'promotion_id' => null,
+            'booking_id' => null,
+            'open_play_id' => $openPlay->getKey(),
+            'open_play_participant_id' => $participant?->getKey(),
+            'event_type' => $type->value,
+            'visitor_hash' => $visitorHash,
+            'traffic_source' => $source['source']->value,
+            'source_detail' => $source['detail'],
+            'dedupe_key' => hash('sha256', implode('|', ['open-play', $type->value, $openPlay->getKey(), $participant?->getKey() ?? '', $scope, $now->toDateString()])),
+            'metadata' => json_encode(['open_play_reference' => $openPlay->reference], JSON_THROW_ON_ERROR),
+            'occurred_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]]);
     }
 
     private function isObviousBot(Request $request): bool

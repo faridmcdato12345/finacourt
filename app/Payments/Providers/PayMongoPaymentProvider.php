@@ -6,6 +6,7 @@ use App\Enums\PaymentMode;
 use App\Enums\PaymentStatus;
 use App\Enums\RefundRequestStatus;
 use App\Models\Booking;
+use App\Models\OpenPlayParticipant;
 use App\Models\Payment;
 use App\Models\RefundRequest;
 use App\Payments\Contracts\ReconcilesHostedCheckout;
@@ -86,6 +87,23 @@ class PayMongoPaymentProvider implements ReconcilesHostedCheckout, RefundPayment
             throw ValidationException::withMessages([
                 'payment' => 'Online checkout is not configured. Please contact FinACourt support or use pay-at-venue mode.',
             ]);
+        }
+
+        // A payment attempt owns exactly one PayMongo Checkout Session. Reuse
+        // it on a browser retry instead of creating a second session with the
+        // same FinACourt payment reference. Apart from being clearer for the
+        // player, this prevents a provider retry from returning a different
+        // checkout ID and leaving the local payment snapshot ambiguous.
+        if ($payment->provider_reference !== null) {
+            return $this->resumeHostedCheckout($payment);
+        }
+
+        $participant = $payment->openPlayParticipant()
+            ->with(['user:id,name,email', 'openPlay.venue:id,name', 'openPlay.resource:id,name', 'openPlay'])
+            ->first();
+
+        if ($participant !== null) {
+            return $this->createOpenPlayHostedCheckout($payment, $participant);
         }
 
         $booking = $payment->booking()
@@ -184,6 +202,185 @@ class PayMongoPaymentProvider implements ReconcilesHostedCheckout, RefundPayment
             throw ValidationException::withMessages([
                 'payment' => 'Secure checkout could not be opened. Please try again in a moment.',
             ]);
+        }
+
+        return new HostedCheckout($checkoutUrl, $providerReference);
+    }
+
+    private function resumeHostedCheckout(Payment $payment): HostedCheckout
+    {
+        $providerReference = trim((string) $payment->provider_reference);
+
+        if (! str_starts_with($providerReference, 'cs_')) {
+            throw ValidationException::withMessages([
+                'payment' => 'The existing secure checkout could not be reopened. Please contact FinACourt support.',
+            ]);
+        }
+
+        try {
+            $response = Http::withBasicAuth($this->secretKey(), '')
+                ->acceptJson()
+                ->timeout(15)
+                ->get($this->apiUrl('/v1/checkout_sessions/'.rawurlencode($providerReference)));
+        } catch (ConnectionException $exception) {
+            Log::notice('PayMongo checkout resume was temporarily unavailable.', [
+                'payment_reference' => $payment->reference,
+                'provider_reference' => $providerReference,
+            ]);
+
+            throw ValidationException::withMessages([
+                'payment' => 'Your existing secure checkout could not be reached. Please try again in a moment.',
+            ]);
+        }
+
+        if (! $response->successful()) {
+            Log::notice('PayMongo checkout resume was not successful.', [
+                'payment_reference' => $payment->reference,
+                'provider_reference' => $providerReference,
+                'status' => $response->status(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'payment' => 'Your existing secure checkout could not be reopened. Please try again in a moment.',
+            ]);
+        }
+
+        $resource = (array) $response->json('data', []);
+        $attributes = (array) Arr::get($resource, 'attributes', []);
+        $responseProviderReference = trim((string) Arr::get($resource, 'id'));
+        $responsePaymentReference = trim((string) (
+            Arr::get($attributes, 'reference_number')
+            ?: Arr::get($attributes, 'metadata.payment_reference')
+        ));
+        $metadataPaymentReference = trim((string) Arr::get($attributes, 'metadata.payment_reference'));
+        $livemode = Arr::has($attributes, 'livemode')
+            ? Arr::get($attributes, 'livemode')
+            : Arr::get($resource, 'livemode');
+        $checkoutUrl = trim((string) Arr::get($attributes, 'checkout_url'));
+
+        if (
+            $responseProviderReference !== $providerReference
+            || $responsePaymentReference !== $payment->reference
+            || ($metadataPaymentReference !== '' && $metadataPaymentReference !== $payment->reference)
+            || ($livemode !== null && (bool) $livemode !== $this->expectsLivemode())
+            || $checkoutUrl === ''
+        ) {
+            Log::warning('PayMongo checkout resume identifiers did not match the local payment.', [
+                'payment_reference' => $payment->reference,
+                'provider_reference' => $providerReference,
+                'response_provider_reference' => $responseProviderReference,
+                'response_payment_reference' => $responsePaymentReference,
+                'response_livemode' => $livemode,
+            ]);
+
+            throw ValidationException::withMessages([
+                'payment' => 'The existing secure checkout could not be verified. Please contact FinACourt support.',
+            ]);
+        }
+
+        return new HostedCheckout($checkoutUrl, $providerReference);
+    }
+
+    private function createOpenPlayHostedCheckout(Payment $payment, OpenPlayParticipant $participant): HostedCheckout
+    {
+        $session = $participant->openPlay;
+        $amountCentavos = $this->centavos((string) $payment->amount);
+        $venueAmountCentavos = $this->centavos((string) $participant->amount);
+        $serviceFeeCentavos = $this->centavos((string) $payment->platform_service_fee_amount) ?? 0;
+
+        if ($amountCentavos === null || $venueAmountCentavos === null) {
+            throw ValidationException::withMessages([
+                'payment' => 'Payment amount is invalid and cannot be sent to checkout.',
+            ]);
+        }
+
+        $methodTypes = $this->paymentMethodTypes();
+        if ($methodTypes === []) {
+            throw ValidationException::withMessages(['payment' => 'No online payment methods are configured.']);
+        }
+
+        $currency = strtoupper($payment->currency);
+        $lineItems = [[
+            'name' => str($session->venue->name.' · '.$session->title)->limit(120, '')->toString(),
+            'amount' => $venueAmountCentavos,
+            'currency' => $currency,
+            'quantity' => 1,
+        ]];
+        if ($serviceFeeCentavos > 0) {
+            $lineItems[] = [
+                'name' => 'FinACourt service fee',
+                'amount' => $serviceFeeCentavos,
+                'currency' => $currency,
+                'quantity' => 1,
+            ];
+        }
+
+        $lineItemTotal = array_sum(array_map(
+            fn (array $item): int => $item['amount'] * $item['quantity'],
+            $lineItems,
+        ));
+        if ($lineItemTotal !== $amountCentavos) {
+            throw ValidationException::withMessages([
+                'payment' => 'The checkout line items do not match the Open Play price snapshot.',
+            ]);
+        }
+
+        $response = Http::withBasicAuth($this->secretKey(), '')
+            ->acceptJson()
+            ->asJson()
+            ->withHeaders(['Idempotency-Key' => $payment->reference])
+            ->timeout(15)
+            ->post($this->apiUrl('/v2/checkout_sessions'), [
+                'data' => [
+                    'attributes' => [
+                        'billing' => array_filter([
+                            'name' => $participant->user?->name,
+                            'email' => $participant->user?->email,
+                        ], fn ($value) => $value !== null && $value !== ''),
+                        'description' => trim((string) config('payments.providers.paymongo.description', ''))
+                            ?: "FinACourt Open Play {$session->reference}",
+                        'line_items' => $lineItems,
+                        'payment_method_types' => $methodTypes,
+                        'success_url' => route('player.open-plays.payment.return', $session->reference),
+                        'cancel_url' => route('player.open-plays.show', $session->reference),
+                        'reference_number' => $payment->reference,
+                        'send_email_receipt' => (bool) config('payments.providers.paymongo.send_email_receipt', true),
+                        'pass_on_fees' => (bool) config('payments.providers.paymongo.pass_on_fees', false),
+                        'show_description' => true,
+                        'show_line_items' => true,
+                        'metadata' => [
+                            'app' => 'FinACourt',
+                            'payment_reference' => $payment->reference,
+                            'open_play_reference' => $session->reference,
+                            'open_play_id' => (string) $session->getKey(),
+                            'open_play_participant_id' => (string) $participant->getKey(),
+                            'organization_id' => (string) $payment->organization_id,
+                            'venue_id' => (string) $session->venue_id,
+                            'resource_id' => (string) $session->resource_id,
+                            'expected_amount_centavos' => (string) $amountCentavos,
+                            'venue_amount_centavos' => (string) $venueAmountCentavos,
+                            'platform_service_fee_centavos' => (string) $serviceFeeCentavos,
+                        ],
+                    ],
+                ],
+            ]);
+
+        if (! $response->successful()) {
+            Log::warning('PayMongo Open Play checkout session creation failed.', [
+                'payment_reference' => $payment->reference,
+                'status' => $response->status(),
+            ]);
+            throw ValidationException::withMessages(['payment' => 'Secure checkout could not be opened. Please try again in a moment.']);
+        }
+
+        $providerReference = (string) $response->json('data.id');
+        $checkoutUrl = (string) $response->json('data.attributes.checkout_url');
+        if ($providerReference === '' || $checkoutUrl === '') {
+            Log::warning('PayMongo Open Play checkout response was missing required fields.', [
+                'payment_reference' => $payment->reference,
+                'status' => $response->status(),
+            ]);
+            throw ValidationException::withMessages(['payment' => 'Secure checkout could not be opened. Please try again in a moment.']);
         }
 
         return new HostedCheckout($checkoutUrl, $providerReference);

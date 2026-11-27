@@ -27,7 +27,46 @@ class OwnerSettlementLedger
             return null;
         }
 
-        $booking = $payment->booking()->firstOrFail();
+        $booking = $payment->booking()->first();
+        $participant = $payment->openPlayParticipant()->with('openPlay')->first();
+
+        if ($booking === null && $participant === null) {
+            throw new \LogicException('A payment must belong to a booking or an Open Play participant.');
+        }
+
+        if ($participant !== null) {
+            $session = $participant->openPlay;
+            if ($session->organization_id !== $payment->organization_id) {
+                throw new \LogicException('Payment and Open Play organizations do not match.');
+            }
+
+            $paidAt = CarbonImmutable::instance($payment->paid_at ?? now());
+            $sessionEndedAt = CarbonImmutable::instance($session->ends_at);
+            $clearingStartsAt = $paidAt->greaterThan($sessionEndedAt) ? $paidAt : $sessionEndedAt;
+            $availableAt = $clearingStartsAt->addHours((int) config('settlements.clearing_hours', 24));
+
+            return OwnerSettlementEntry::query()->firstOrCreate(
+                ['source_key' => "payment:{$payment->getKey()}:venue-paid"],
+                [
+                    'organization_id' => $payment->organization_id,
+                    'payment_id' => $payment->getKey(),
+                    'open_play_participant_id' => $participant->getKey(),
+                    'type' => OwnerSettlementEntryType::OpenPlayPayment,
+                    'amount' => Money::format(Money::cents($payment->venue_amount)),
+                    'currency' => strtoupper($payment->currency),
+                    'description' => "Open Play earnings from {$session->reference}",
+                    'occurred_at' => $paidAt,
+                    'available_at' => $availableAt,
+                    'metadata' => [
+                        'payment_reference' => $payment->reference,
+                        'open_play_reference' => $session->reference,
+                        'provider' => $payment->provider,
+                        'session_ended_at' => $sessionEndedAt->toIso8601String(),
+                        'clearing_hours' => (int) config('settlements.clearing_hours', 24),
+                    ],
+                ],
+            );
+        }
 
         if ($booking->organization_id !== $payment->organization_id) {
             throw new \LogicException('Payment and booking organizations do not match.');
@@ -82,6 +121,7 @@ class OwnerSettlementLedger
                 'organization_id' => $payment->organization_id,
                 'payment_id' => $payment->getKey(),
                 'booking_id' => $payment->booking_id,
+                'open_play_participant_id' => $payment->open_play_participant_id,
                 'owner_payout_id' => $this->editablePayoutId($credit),
                 'type' => OwnerSettlementEntryType::RefundAdjustment,
                 'amount' => Money::format(-Money::cents($payment->venue_amount)),

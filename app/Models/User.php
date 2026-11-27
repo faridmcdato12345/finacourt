@@ -40,6 +40,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Booking::class, 'player_user_id');
     }
 
+    /** @return HasMany<OpenPlayParticipant, $this> */
+    public function openPlayParticipations(): HasMany
+    {
+        return $this->hasMany(OpenPlayParticipant::class);
+    }
+
     /** @return HasMany<PasswordlessLoginToken, $this> */
     public function passwordlessLoginTokens(): HasMany
     {
@@ -56,6 +62,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function marketingPreference(): HasOne
     {
         return $this->hasOne(MarketingPreference::class);
+    }
+
+    /** @return HasOne<NotificationPreference, $this> */
+    public function notificationPreference(): HasOne
+    {
+        return $this->hasOne(NotificationPreference::class);
+    }
+
+    /** @return HasMany<PushSubscription, $this> */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
     }
 
     /** @return HasOne<SalesPartnerProfile, $this> */

@@ -1,0 +1,62 @@
+name: Booking concurrency regression
+
+on:
+  pull_request:
+    paths:
+      - 'app/Bookings/**'
+      - 'app/Payments/**'
+      - 'app/Console/Commands/ApplyTestingPaymentEvent.php'
+      - 'resources/js/**'
+      - 'resources/views/**'
+      - 'routes/**'
+      - 'tests/**'
+      - 'scripts/e2e/**'
+      - 'playwright.config.mjs'
+      - 'package*.json'
+      - 'docker-compose.yml'
+      - '.github/workflows/booking-concurrency.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  booking-concurrency:
+    name: Backend and browser booking concurrency
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install browser test dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Build test containers
+        run: docker compose --profile tools build
+
+      - name: Run transactional booking race tests
+        run: >-
+          docker compose --profile tools run --rm -T
+          -e APP_ENV=testing -e DB_DATABASE=court_marketplace_test
+          test php artisan test tests/Feature/BookingConcurrencyTest.php
+
+      - name: Run browser booking concurrency regressions
+        run: bash scripts/e2e/run-booking-concurrency-ux.sh
+
+      - name: Upload Playwright failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: booking-concurrency-playwright-artifacts
+          if-no-files-found: ignore
+          path: |
+            playwright-report/
+            test-results/

@@ -6,11 +6,12 @@ use App\Enums\MembershipRole;
 use App\Enums\RefundRequestStatus;
 use App\Models\RefundRequest;
 use App\Models\User;
-use App\Notifications\RefundNotification;
-use Illuminate\Support\Facades\Notification;
+use App\Notifications\NotificationDispatcher;
 
 class RefundNotifier
 {
+    public function __construct(private readonly NotificationDispatcher $dispatcher) {}
+
     public function requested(RefundRequest $refundRequest): void
     {
         $refundRequest->loadMissing(['booking.venue', 'requestedBy']);
@@ -26,14 +27,15 @@ class RefundNotifier
         }
 
         $date = $booking->start_at->setTimezone($booking->timezone)->toDateString();
-        Notification::send($owners, new RefundNotification(
-            kind: 'refund_requested',
-            title: 'Player requested a refund',
-            message: "{$booking->customer_name} requested a full {$refundRequest->currency} {$refundRequest->amount} refund for {$booking->venue->name}.",
-            refundReference: $refundRequest->reference,
-            url: route('owner.bookings.index', ['date' => $date]).'#refund-request-'.$refundRequest->getKey(),
-            actionLabel: 'Review refund request',
-        ));
+        foreach ($owners as $owner) {
+            $this->dispatcher->dispatch($owner, 'refund.requested', [
+                'title' => 'Player requested a refund',
+                'message' => "{$booking->customer_name} requested a full {$refundRequest->currency} {$refundRequest->amount} refund for {$booking->venue->name}.",
+                'url' => route('owner.bookings.index', ['date' => $date]).'#refund-request-'.$refundRequest->getKey(),
+                'action_label' => 'Review refund request',
+                'refund_reference' => $refundRequest->reference,
+            ], $booking, $booking->venue, $refundRequest->reference.':owner');
+        }
     }
 
     public function statusChanged(RefundRequest $refundRequest): void
@@ -74,14 +76,20 @@ class RefundNotifier
             ],
         };
 
-        $player->notify(new RefundNotification(
-            kind: 'refund_'.$refundRequest->status->value,
-            title: $title,
-            message: $message,
-            refundReference: $refundRequest->reference,
-            url: route('player.bookings.show', $refundRequest->booking->reference),
-            actionLabel: 'View booking',
-        ));
+        $event = match ($refundRequest->status) {
+            RefundRequestStatus::Requested => 'refund.requested',
+            RefundRequestStatus::Processing => 'refund.processing',
+            RefundRequestStatus::Refunded => 'refund.completed',
+            RefundRequestStatus::Rejected => 'refund.rejected',
+            RefundRequestStatus::Failed => 'refund.failed',
+        };
+        $this->dispatcher->dispatch($player, $event, [
+            'title' => $title,
+            'message' => "{$message} Refund reference: {$refundRequest->reference}.",
+            'url' => route('player.bookings.show', $refundRequest->booking->reference),
+            'action_label' => 'View booking',
+            'refund_reference' => $refundRequest->reference,
+        ], $refundRequest->booking, $refundRequest->booking->venue, $refundRequest->reference.':'.$refundRequest->status->value);
     }
 
     public function platformReviewRequired(RefundRequest $refundRequest): void
@@ -92,13 +100,14 @@ class RefundNotifier
             return;
         }
 
-        Notification::send($administrators, new RefundNotification(
-            kind: 'refund_review_required',
-            title: 'Refund requires platform review',
-            message: $refundRequest->failure_message ?: 'An automatic refund has an unknown provider outcome.',
-            refundReference: $refundRequest->reference,
-            url: route('platform.payments.index'),
-            actionLabel: 'Review payments',
-        ));
+        foreach ($administrators as $administrator) {
+            $this->dispatcher->dispatch($administrator, 'refund.review_required', [
+                'title' => 'Refund requires platform review',
+                'message' => $refundRequest->failure_message ?: 'An automatic refund has an unknown provider outcome.',
+                'url' => route('platform.payments.index'),
+                'action_label' => 'Review payments',
+                'refund_reference' => $refundRequest->reference,
+            ], $refundRequest->booking, $refundRequest->booking->venue, $refundRequest->reference.':platform-review');
+        }
     }
 }

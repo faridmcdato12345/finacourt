@@ -3,6 +3,7 @@
 namespace App\Settlements;
 
 use App\Enums\MembershipRole;
+use App\Enums\OpenPlayParticipantStatus;
 use App\Enums\OwnerPayoutStatus;
 use App\Enums\OwnerPayoutType;
 use App\Enums\OwnerSettlementEntryType;
@@ -336,21 +337,35 @@ class OwnerPayoutWorkflow
                 ]);
             }
 
-            $invalidBookingEarning = $locked->entries()
-                ->where('type', OwnerSettlementEntryType::BookingPayment)
+            $invalidOnlineEarning = $locked->entries()
+                ->whereIn('type', [
+                    OwnerSettlementEntryType::BookingPayment,
+                    OwnerSettlementEntryType::OpenPlayPayment,
+                ])
                 ->where(function ($query): void {
                     $query->whereDoesntHave('payment', fn ($payment) => $payment
                         ->where('status', PaymentStatus::Paid)
                         ->where('requires_review', false))
-                        ->orWhereDoesntHave('booking', fn ($booking) => $booking
-                            ->where('status', 'confirmed')
-                            ->whereNull('cancelled_at'));
+                        ->orWhere(function ($source): void {
+                            $source->where('type', OwnerSettlementEntryType::BookingPayment)
+                                ->whereDoesntHave('booking', fn ($booking) => $booking
+                                    ->where('status', 'confirmed')
+                                    ->whereNull('cancelled_at'));
+                        })->orWhere(function ($source): void {
+                            $source->where('type', OwnerSettlementEntryType::OpenPlayPayment)
+                                ->whereDoesntHave('openPlayParticipant', fn ($participant) => $participant
+                                    ->whereIn('status', [
+                                        OpenPlayParticipantStatus::Confirmed,
+                                        OpenPlayParticipantStatus::CheckedIn,
+                                        OpenPlayParticipantStatus::NoShow,
+                                    ]));
+                        });
                 })
                 ->exists();
 
-            if ($invalidBookingEarning) {
+            if ($invalidOnlineEarning) {
                 throw ValidationException::withMessages([
-                    'payout' => 'An included booking was refunded, cancelled, or placed under review. Mark this payout failed and reconcile it before transferring money.',
+                    'payout' => 'An included court booking or Open Play payment was refunded, cancelled, or placed under review. Mark this payout failed and reconcile it before transferring money.',
                 ]);
             }
 

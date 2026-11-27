@@ -92,23 +92,23 @@ function submit() {
                 Add and turn on a court before creating bookings.
             </div>
 
-            <form v-else class="mt-8 grid gap-6 lg:grid-cols-[1fr_23rem]" @submit.prevent="submit">
+            <form v-else data-testid="owner-manual-booking-form" class="mt-8 grid gap-6 lg:grid-cols-[1fr_23rem]" @submit.prevent="submit">
                 <div class="space-y-6">
                     <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                         <h3 class="font-semibold text-slate-950">Court and time</h3>
                         <div class="mt-5 grid gap-5 sm:grid-cols-2">
-                            <label class="sm:col-span-2"><span class="text-sm font-medium text-slate-700">Court</span><AppSelect v-model="form.resource_id" :options="resources.map((resource) => ({ value: resource.id, label: `${resource.venue} — ${resource.name} (${resource.sport})` }))" class="mt-2" aria-label="Booking court" @change="resourceChanged" /><FormError :message="form.errors.resource_id" /></label>
-                            <label><span class="text-sm font-medium text-slate-700">Date</span><input v-model="form.booking_date" type="date" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.booking_date" /></label>
+                            <label class="sm:col-span-2"><span class="text-sm font-medium text-slate-700">Court</span><AppSelect v-model="form.resource_id" :options="resources.map((resource) => ({ value: resource.id, label: `${resource.venue} — ${resource.name} (${resource.sport})` }))" class="mt-2" aria-label="Booking court" data-testid="owner-booking-resource" @change="resourceChanged" /><FormError :message="form.errors.resource_id" /></label>
+                            <label><span class="text-sm font-medium text-slate-700">Date</span><input v-model="form.booking_date" data-testid="owner-booking-date" type="date" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.booking_date" /></label>
                             <label><span class="text-sm font-medium text-slate-700">Slot duration</span><AppSelect v-model="duration" :options="durations.map((minutes) => ({ value: minutes, label: `${minutes} minutes` }))" class="mt-2" aria-label="Slot duration" /></label>
-                            <label><span class="text-sm font-medium text-slate-700">Start time</span><input v-model="form.start_time" type="time" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.start_time" /></label>
-                            <label><span class="text-sm font-medium text-slate-700">End time</span><input v-model="form.end_time" type="time" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.end_time" /></label>
+                            <label><span class="text-sm font-medium text-slate-700">Start time</span><input v-model="form.start_time" data-testid="owner-booking-start" type="time" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.start_time" /></label>
+                            <label><span class="text-sm font-medium text-slate-700">End time</span><input v-model="form.end_time" data-testid="owner-booking-end" type="time" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.end_time" /></label>
                         </div>
                     </section>
 
                     <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                         <h3 class="font-semibold text-slate-950">Player details</h3>
                         <div class="mt-5 grid gap-5 sm:grid-cols-2">
-                            <label class="sm:col-span-2"><span class="text-sm font-medium text-slate-700">Customer name</span><input v-model="form.customer_name" type="text" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.customer_name" /></label>
+                            <label class="sm:col-span-2"><span class="text-sm font-medium text-slate-700">Customer name</span><input v-model="form.customer_name" data-testid="owner-booking-customer" type="text" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.customer_name" /></label>
                             <label><span class="text-sm font-medium text-slate-700">Phone</span><input v-model="form.customer_phone" type="text" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.customer_phone" /></label>
                             <label><span class="text-sm font-medium text-slate-700">Email</span><input v-model="form.customer_email" type="email" class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2.5"><FormError :message="form.errors.customer_email" /></label>
                             <label><span class="text-sm font-medium text-slate-700">How did they book?</span><AppSelect v-model="form.source" :options="sources" class="mt-2" aria-label="How did they book" /><FormError :message="form.errors.source" /></label>
@@ -124,7 +124,7 @@ function submit() {
                         <h3 class="font-semibold text-slate-950">Available times</h3>
                         <p class="mt-2 text-xs leading-5 text-slate-500">This is only a preview. FinACourt checks again when you save so double bookings are blocked.</p>
                         <button type="button" class="mt-4 w-full rounded-xl border border-court-700 px-4 py-2.5 text-sm font-semibold text-court-800" :disabled="checking" @click="checkAvailability">{{ checking ? 'Checking…' : 'Check available slots' }}</button>
-                        <p v-if="availabilityError" class="mt-3 text-sm text-red-600">{{ availabilityError }}</p>
+                        <p v-if="availabilityError" data-testid="owner-booking-conflict" role="alert" class="mt-3 text-sm text-red-600">{{ availabilityError }}</p>
                         <div v-if="schedule" class="mt-4">
                             <p class="text-xs font-medium text-slate-500">{{ schedule.is_open ? schedule.hours_label : 'Closed or court not bookable' }}</p>
                             <div v-if="schedule.slots.length" class="mt-3 grid grid-cols-2 gap-2">
@@ -137,7 +137,7 @@ function submit() {
                         <p class="mt-2 text-2xl font-semibold">{{ money.format(selectedResource.base_hourly_rate) }}<span class="text-sm font-normal text-slate-400"> / hour</span></p>
                         <p class="mt-2 text-xs leading-5 text-slate-400">Time-based prices are shown in the available slots. FinACourt recalculates and saves the final total when you create the booking.</p>
                     </section>
-                    <button type="submit" :disabled="form.processing" class="w-full rounded-xl bg-court-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{{ form.processing ? 'Creating…' : 'Create booking' }}</button>
+                    <button type="submit" data-testid="owner-booking-submit" :aria-busy="form.processing ? 'true' : 'false'" :disabled="form.processing" class="w-full rounded-xl bg-court-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{{ form.processing ? 'Creating…' : 'Create booking' }}</button>
                 </aside>
             </form>
         </div>

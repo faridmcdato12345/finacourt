@@ -26,6 +26,7 @@ class EnsureOwnerClaimWorkspaceAccess
         if (! $status['restricted']
             || $request->routeIs('owner.onboarding.*')
             || $request->routeIs('owner.directory-claims.*')
+            || $request->routeIs('owner.platform-assisted-handovers.*')
             || $request->routeIs('owner.account.*')
             || $this->mayStartInitialApplication($request)
             || $this->mayCorrectRejectedApplication($request)) {

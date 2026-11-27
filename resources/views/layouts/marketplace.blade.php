@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="theme-color" content="#0369a1">
         <meta name="color-scheme" content="light dark">
         <meta name="mobile-web-app-capable" content="yes">
@@ -66,7 +67,8 @@
                     <a href="{{ route('marketplace.directory.index') }}" @if (request()->routeIs('marketplace.directory.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 lg:block">Venue guide</a>
                     @if (config('interactive-demo.enabled'))<a href="{{ route('interactive-demo.show') }}" class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 xl:block">Live demo</a>@endif
                     @auth
-                        <a href="{{ route('player.bookings.index') }}" @if (request()->routeIs('player.bookings.*', 'player.preferences.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 sm:block">My bookings</a>
+                        <a href="{{ route('player.bookings.index') }}" @if (request()->routeIs('player.bookings.*', 'player.preferences.*', 'notifications.settings.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 sm:block">My bookings</a>
+                        @include('partials.notification-bell')
                         <a href="{{ route('player.account.edit') }}" @if (request()->routeIs('player.account.*')) aria-current="page" @endif aria-label="My player account" class="player-nav-link grid size-10 shrink-0 place-items-center rounded-full border border-court-100 bg-court-50 font-semibold text-court-800 hover:border-court-300">
                             {{ str(auth()->user()->name)->substr(0, 1)->upper() }}
                         </a>
@@ -150,9 +152,9 @@
                     @include('marketplace.partials.icon', ['name' => 'calendar', 'class' => 'size-5'])
                     <span>Bookings</span>
                 </a>
-                <a href="{{ route('player.account.edit') }}" @if (request()->routeIs('player.account.*')) aria-current="page" @endif>
-                    @include('marketplace.partials.icon', ['name' => 'user', 'class' => 'size-5'])
-                    <span>Account</span>
+                <a href="{{ route('player.open-plays.index') }}" @if (request()->routeIs('player.open-plays.*')) aria-current="page" @endif>
+                    @include('marketplace.partials.icon', ['name' => 'calendar', 'class' => 'size-5'])
+                    <span>Open Plays</span>
                 </a>
             @else
                 <a href="{{ route('player.login') }}" @if (request()->routeIs('player.login', 'player.login.*')) aria-current="page" @endif>

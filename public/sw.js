@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'finacourt-v3';
+const CACHE_VERSION = 'finacourt-v4';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PUBLIC_CACHE = `${CACHE_VERSION}-public`;
 const OFFLINE_URL = '/offline.html';
@@ -110,9 +110,15 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
     if (!event.data) return;
-    const payload = event.data.json();
+    let payload;
+    try {
+        payload = event.data.json();
+    } catch (error) {
+        return;
+    }
+    if (!payload || typeof payload !== 'object') return;
     event.waitUntil(self.registration.showNotification(payload.title || 'FinACourt', {
-        body: payload.message,
+        body: payload.body || payload.message || '',
         icon: '/icons/app-logo.png',
         badge: '/icons/app-logo.png',
         data: { url: payload.url || '/player/bookings' },
@@ -122,7 +128,13 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const destination = new URL(event.notification.data?.url || '/player/bookings', self.location.origin).href;
+    let destination;
+    try {
+        const requested = new URL(event.notification.data?.url || '/player/bookings', self.location.origin);
+        destination = requested.origin === self.location.origin ? requested.href : new URL('/player/bookings', self.location.origin).href;
+    } catch (error) {
+        destination = new URL('/player/bookings', self.location.origin).href;
+    }
     event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
         const client = clients.find((item) => item.url === destination);
         return client ? client.focus() : self.clients.openWindow(destination);

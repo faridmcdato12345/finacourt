@@ -98,6 +98,9 @@ class DemoVideoSeeder extends Seeder
                 [
                     'role' => MembershipRole::Staff,
                     'permissions' => [
+                        // Staff invitations always include workspace access; keep the
+                        // seeded staff account faithful to the real invitation flow.
+                        OrganizationPermission::ViewDashboard->value,
                         OrganizationPermission::ManageBookings->value,
                         OrganizationPermission::ManageInventory->value,
                     ],

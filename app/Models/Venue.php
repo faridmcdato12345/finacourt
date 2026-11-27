@@ -42,6 +42,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'loyalty_stamps_required',
     'loyalty_discount_percent',
     'loyalty_discount_cap',
+    'open_play_loyalty_active',
+    'open_play_loyalty_terms_version',
+    'open_play_loyalty_stamps_required',
+    'open_play_loyalty_discount_percent',
+    'open_play_loyalty_discount_cap',
 ])]
 class Venue extends Model
 {
@@ -112,6 +117,12 @@ class Venue extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    /** @return HasMany<OpenPlay, $this> */
+    public function openPlays(): HasMany
+    {
+        return $this->hasMany(OpenPlay::class);
     }
 
     /** @return HasMany<CourtAvailabilityBlock, $this> */
@@ -233,6 +244,11 @@ class Venue extends Model
             'loyalty_stamps_required' => 'integer',
             'loyalty_discount_percent' => 'decimal:2',
             'loyalty_discount_cap' => 'decimal:2',
+            'open_play_loyalty_active' => 'boolean',
+            'open_play_loyalty_terms_version' => 'integer',
+            'open_play_loyalty_stamps_required' => 'integer',
+            'open_play_loyalty_discount_percent' => 'decimal:2',
+            'open_play_loyalty_discount_cap' => 'decimal:2',
             'claimed_at' => 'datetime',
             'verified_at' => 'datetime',
             'marketplace_review_requested_at' => 'datetime',

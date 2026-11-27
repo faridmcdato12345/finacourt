@@ -1,7 +1,5 @@
 import { detectCurrentCoordinates } from './lib/geolocation.js';
 
-const automaticNearbyPreference = 'finacourt.nearby.auto';
-
 export function nearbySearchCoordinates(coordinates) {
     const latitude = Number(coordinates?.latitude);
     const longitude = Number(coordinates?.longitude);
@@ -31,52 +29,13 @@ export function nearbyLocationErrorMessage(error) {
     }
 }
 
-export function shouldAutomaticallyLocate({ hasCoordinates, permissionState, rememberedPreference }) {
-    if (hasCoordinates) return false;
-    if (rememberedPreference === false) return false;
-
-    return permissionState === 'granted' || rememberedPreference === true;
-}
-
-async function geolocationPermissionState(navigatorRef) {
-    if (!navigatorRef?.permissions?.query) return 'unknown';
-
-    try {
-        return (await navigatorRef.permissions.query({ name: 'geolocation' })).state;
-    } catch {
-        return 'unknown';
-    }
-}
-
-function automaticPreference(storage) {
-    try {
-        const preference = storage?.getItem(automaticNearbyPreference);
-
-        if (preference === '1') return true;
-        if (preference === '0') return false;
-
-        return null;
-    } catch {
-        return null;
-    }
-}
-
-function savePreference(storage, enabled) {
-    try {
-        storage?.setItem(automaticNearbyPreference, enabled ? '1' : '0');
-    } catch {
-        // Nearby search still works when private browsing blocks storage.
-    }
-}
-
 export function initNearbyCourtSearch(
     documentRef = globalThis.document,
     navigatorRef = globalThis.navigator,
-    storage = globalThis.localStorage,
 ) {
     if (!documentRef) return;
 
-    documentRef.querySelectorAll('[data-nearby-courts]').forEach(async (element) => {
+    documentRef.querySelectorAll('[data-nearby-courts]').forEach((element) => {
         const form = element.closest('form');
         const button = element.querySelector('[data-use-current-location]');
         const latitudeInput = element.querySelector('[data-nearby-latitude]');
@@ -99,7 +58,7 @@ export function initNearbyCourtSearch(
         const hasCoordinates = Boolean(latitudeInput.value && longitudeInput.value);
         let locating = false;
 
-        const locate = async ({ remember = false } = {}) => {
+        const locate = async () => {
             if (locating) return;
 
             locating = true;
@@ -117,7 +76,6 @@ export function initNearbyCourtSearch(
                 longitudeInput.value = coordinates.longitude;
                 setRadiusDisabled(false);
                 status.textContent = 'Location found. Sorting the nearest courts…';
-                if (remember) savePreference(storage, true);
                 form.requestSubmit();
             } catch (error) {
                 status.textContent = nearbyLocationErrorMessage(error);
@@ -127,9 +85,8 @@ export function initNearbyCourtSearch(
             }
         };
 
-        button.addEventListener('click', () => locate({ remember: true }));
+        button.addEventListener('click', locate);
         clearButton?.addEventListener('click', () => {
-            savePreference(storage, false);
             latitudeInput.value = '';
             longitudeInput.value = '';
             setRadiusDisabled(true);
@@ -137,15 +94,10 @@ export function initNearbyCourtSearch(
             form.requestSubmit();
         });
 
-        const permissionState = await geolocationPermissionState(navigatorRef);
-        if (shouldAutomaticallyLocate({
-            hasCoordinates,
-            permissionState,
-            rememberedPreference: automaticPreference(storage),
-        })) {
-            locate();
-        } else if (!hasCoordinates && permissionState === 'denied') {
-            status.textContent = nearbyLocationErrorMessage({ code: 1 });
+        // Location is always opt-in. Mounting this component while a player
+        // scrolls must never request location or submit a new nearby search.
+        if (!hasCoordinates) {
+            status.textContent = 'Use your location when you want to sort nearby courts.';
         }
     });
 }

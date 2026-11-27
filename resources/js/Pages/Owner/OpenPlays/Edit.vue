@@ -1,0 +1,5 @@
+<script setup>
+import { Head, Link } from '@inertiajs/vue3'; import OwnerLayout from '../../../Layouts/OwnerLayout.vue'; import OpenPlayForm from './Form.vue';
+defineProps({ session: Object, resources: Array, skills: Array, visibilities: Array, timezone: String, hold_minutes: Number, cutoff_hours: Number, default_date: String });
+</script>
+<template><Head :title="`Edit ${session.title}`"/><OwnerLayout><div class="mx-auto max-w-6xl"><Link :href="`/owner/open-plays/${session.id}`" class="text-sm font-semibold text-court-700">← Session details</Link><p class="eyebrow mt-6">Open Play</p><h1 class="mt-2 text-4xl font-semibold tracking-tight">Edit session</h1><p class="mt-3 text-sm text-slate-500">After publishing, the court, schedule, price, and capacity stay fixed. Cancel and create a new session if those details must change.</p><OpenPlayForm :session="session" :resources="resources" :skills="skills" :visibilities="visibilities" :timezone="timezone" :hold-minutes="hold_minutes" :cutoff-hours="cutoff_hours" :default-date="default_date"/></div></OwnerLayout></template>

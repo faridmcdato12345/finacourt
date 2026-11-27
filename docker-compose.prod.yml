@@ -70,7 +70,7 @@ services:
       - |
         test -n "$${APP_KEY:-}" || { echo "APP_KEY is required" >&2; exit 1; }
         php artisan optimize
-        exec php artisan queue:work --queue=emails,default --sleep=3 --tries=3 --backoff=10 --timeout=90 --max-time=3600
+        exec php artisan queue:work --queue=emails,notifications,default --sleep=3 --tries=3 --backoff=10 --timeout=90 --max-time=3600
     stop_grace_period: 2m
 
   scheduler:

@@ -55,6 +55,12 @@ class CourtResource extends Model
         return $this->hasMany(Booking::class, 'resource_id');
     }
 
+    /** @return HasMany<OpenPlay, $this> */
+    public function openPlays(): HasMany
+    {
+        return $this->hasMany(OpenPlay::class, 'resource_id');
+    }
+
     /** @return HasMany<CourtPricingRule, $this> */
     public function pricingRules(): HasMany
     {

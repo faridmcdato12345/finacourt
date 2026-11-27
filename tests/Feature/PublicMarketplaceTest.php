@@ -69,7 +69,7 @@ class PublicMarketplaceTest extends TestCase
             ->assertSee('data-nearby-courts', false)
             ->assertSee('data-use-current-location', false)
             ->assertSee('Use my location')
-            ->assertSee('Allow location once to automatically search nearby on future visits.')
+            ->assertSee('Your location is requested only after you choose Use my location.')
             ->assertSee('data-public-number', false)
             ->assertSee('data-public-number-config', false)
             ->assertSee('<input id="maximum-hourly-price" type="number" name="max_price"', false)

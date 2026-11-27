@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'resource_id',
     'promotion_id',
     'booking_id',
+    'open_play_id',
+    'open_play_participant_id',
     'visibility_link_id',
     'event_type',
     'demand_city_slug',
@@ -78,6 +80,18 @@ class AnalyticsEvent extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** @return BelongsTo<OpenPlay, $this> */
+    public function openPlay(): BelongsTo
+    {
+        return $this->belongsTo(OpenPlay::class);
+    }
+
+    /** @return BelongsTo<OpenPlayParticipant, $this> */
+    public function openPlayParticipant(): BelongsTo
+    {
+        return $this->belongsTo(OpenPlayParticipant::class);
     }
 
     /** @return BelongsTo<VisibilityLink, $this> */

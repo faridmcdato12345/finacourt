@@ -40,6 +40,9 @@
 
 html {
     scroll-behavior: smooth;
+    /* A wide card or schedule must scroll inside its own scroller. It must not
+     * widen the document and move viewport-fixed player controls off screen. */
+    overflow-x: clip;
 }
 
 body {
@@ -378,10 +381,17 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
 .player-mobile-dock {
     position: fixed;
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    left: 50%;
+    /* Use two viewport insets instead of left: 50% + translateX(-50%).
+     * The latter is calculated against an accidentally widened document on
+     * mobile, so the dock can appear cut off after navigating to a page with
+     * a horizontal carousel or schedule. */
+    right: max(0.75rem, env(safe-area-inset-right));
+    left: max(0.75rem, env(safe-area-inset-left));
     z-index: 40;
     display: grid;
-    width: min(calc(100% - 1.6rem), 27rem);
+    width: auto;
+    max-width: 27rem;
+    margin-inline: auto;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.2rem;
     box-sizing: border-box;
@@ -391,7 +401,8 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
     background: rgb(8 47 73 / 0.95);
     box-shadow: 0 20px 45px rgb(8 47 73 / 0.28);
     backdrop-filter: blur(18px);
-    transform: translateX(-50%);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 .player-mobile-dock[data-authenticated] {

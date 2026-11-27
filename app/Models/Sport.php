@@ -27,6 +27,12 @@ class Sport extends Model
         return $this->hasMany(CourtResource::class);
     }
 
+    /** @return HasMany<OpenPlay, $this> */
+    public function openPlays(): HasMany
+    {
+        return $this->hasMany(OpenPlay::class);
+    }
+
     /** @return BelongsToMany<VenueDirectoryListing, $this> */
     public function directoryListings(): BelongsToMany
     {

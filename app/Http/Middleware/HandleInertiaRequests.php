@@ -6,6 +6,7 @@ use App\Directory\OwnerClaimWorkspaceAccess;
 use App\Enums\MembershipRole;
 use App\InteractiveDemo\InteractiveDemoWorkspaceManager;
 use App\Models\User;
+use App\Notifications\NotificationCenter;
 use App\Onboarding\OwnerVenueOnboarding;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\Request;
@@ -57,6 +58,7 @@ class HandleInertiaRequests extends Middleware
                 ? app(OwnerClaimWorkspaceAccess::class)->status($context->organization())
                 : ['restricted' => false, 'state' => null, 'message' => null],
             'ownerVenueSetup' => fn () => $this->ownerVenueSetup($request, $user, $context),
+            'notificationCenter' => fn () => $user === null ? null : app(NotificationCenter::class)->summary($user),
             'interactiveDemo' => $demoWorkspace === null ? null : [
                 'active' => true,
                 'role' => $request->session()->get('interactive_demo.role'),
