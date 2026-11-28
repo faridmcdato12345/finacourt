@@ -665,7 +665,7 @@ class PublicMarketplaceTest extends TestCase
         $date = now('Asia/Manila')->addDays(7)->toDateString();
         $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date.' 09:00', 'Asia/Manila');
 
-        Booking::factory()->for($resource, 'resource')->create([
+        $booking = Booking::factory()->for($resource, 'resource')->create([
             'status' => BookingStatus::Confirmed,
             'start_at' => $start->utc(),
             'end_at' => $start->addHour()->utc(),
@@ -681,8 +681,39 @@ class PublicMarketplaceTest extends TestCase
             ->assertOk()
             ->assertSee('8:00 AM–9:00 AM')
             ->assertSee('9:00 AM–10:00 AM')
-            ->assertSee('line-through', false)
+            ->assertSee('data-booked-block="'.$booking->reference.'"', false)
+            ->assertSee('Booked')
             ->assertSee('<meta name="robots" content="noindex,follow">', false);
+    }
+
+    public function test_consecutive_confirmed_booking_slots_are_shown_as_one_booked_block(): void
+    {
+        [$venue, $resource] = $this->publicVenue();
+        $date = now('Asia/Manila')->addDays(7)->toDateString();
+        $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date.' 09:00', 'Asia/Manila');
+        $booking = Booking::factory()->for($resource, 'resource')->create([
+            'status' => BookingStatus::Confirmed,
+            'start_at' => $start->utc(),
+            'end_at' => $start->addHours(2)->utc(),
+            'created_by_user_id' => User::factory(),
+        ]);
+
+        $response = $this->get(route('marketplace.venues.show', [
+            'venueSlug' => $venue->slug,
+            'resource' => $resource->getKey(),
+            'date' => $date,
+        ]));
+
+        $response
+            ->assertOk()
+            ->assertSee('data-booked-block="'.$booking->reference.'"', false)
+            ->assertSee('aria-label="Booked, '.$start->format('M j, g:i A').' to '.$start->addHours(2)->format('g:i A').'"', false)
+            ->assertDontSee('data-slot data-resource="'.$resource->id.'" data-slot-index="1"', false)
+            ->assertDontSee('data-slot data-resource="'.$resource->id.'" data-slot-index="2"', false);
+
+        // One booked block is rendered in each responsive schedule, rather than
+        // separate unavailable cells for the 9:00–11:00 reservation.
+        $this->assertSame(2, substr_count($response->getContent(), 'data-booked-block="'.$booking->reference.'"'));
     }
 
     public function test_venue_availability_defaults_to_today_in_the_venue_timezone(): void

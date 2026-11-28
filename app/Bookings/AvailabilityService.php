@@ -2,6 +2,7 @@
 
 namespace App\Bookings;
 
+use App\Enums\BookingStatus;
 use App\Enums\OpenPlayParticipantStatus;
 use App\Models\Booking;
 use App\Models\CourtAvailabilityBlock;
@@ -178,7 +179,7 @@ class AvailabilityService
             ->blocking()
             ->where('start_at', '<', $queryEnd->utc())
             ->where('end_at', '>', $day->utc())
-            ->get(['start_at', 'end_at']);
+            ->get(['id', 'reference', 'status', 'start_at', 'end_at']);
         $courtBlocks = CourtAvailabilityBlock::query()
             ->where('resource_id', $resource->getKey())
             ->active()
@@ -234,13 +235,18 @@ class AvailabilityService
                         fn (OpenPlay $session) => $session->starts_at->lessThan($end->utc())
                             && $session->ends_at->greaterThan($cursor->utc()),
                     );
-                    $available = $cursor->greaterThan($now) && $openPlay === null && ! $blockers->contains(
+                    $booking = $blockers->first(
                         fn (Booking $booking) => $booking->start_at->lessThan($end->utc())
                             && $booking->end_at->greaterThan($cursor->utc()),
-                    ) && ! $courtBlocks->contains(
+                    );
+                    $courtBlock = $courtBlocks->first(
                         fn (CourtAvailabilityBlock $block) => $block->starts_at->lessThan($end->utc())
                             && ($block->ends_at === null || $block->ends_at->greaterThan($cursor->utc())),
                     );
+                    $available = $cursor->greaterThan($now)
+                        && $openPlay === null
+                        && $booking === null
+                        && $courtBlock === null;
 
                     $slots->put($key, [
                         'booking_date' => $cursor->toDateString(),
@@ -267,6 +273,16 @@ class AvailabilityService
                         'unit_price' => $price['unit_price'],
                         'total_amount' => $price['total_amount'],
                         'has_time_based_price' => $price['pricing_rule_snapshot'] !== null,
+                        // Public schedules must not expose customer or payment details.
+                        // This small marker only lets the interface distinguish an
+                        // existing reservation from a closure or a past time, and
+                        // combine adjacent increments belonging to one booking.
+                        'booking' => $booking === null ? null : [
+                            'reference' => $booking->reference ?: 'booking-'.$booking->getKey(),
+                            'label' => $booking->status === BookingStatus::Confirmed
+                                ? 'Booked'
+                                : 'Temporarily held',
+                        ],
                         'open_play' => $openPlay === null ? null : [
                             'reference' => $openPlay->reference,
                             'title' => $openPlay->title,

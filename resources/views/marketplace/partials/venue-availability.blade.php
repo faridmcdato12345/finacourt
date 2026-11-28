@@ -53,6 +53,8 @@
                 });
                 $openPlaySpans = [];
                 $coveredOpenPlaySlots = [];
+                $bookingSpans = [];
+                $coveredBookingSlots = [];
 
                 // Each Open Play is one continuous reservation of a court. Build
                 // a row span from its consecutive blocked slots so desktop and
@@ -87,6 +89,37 @@
                         }
 
                         $openPlaySpans[$resourceId][$slotKey] = [
+                            'rows' => $span,
+                            'end_label' => $lastSlot['end_label_12_hour'],
+                        ];
+                    }
+
+                    foreach ($timeRows as $rowIndex => $rowSlot) {
+                        $slotKey = $rowSlot['booking_date'].'|'.$rowSlot['start_time'];
+                        $slot = $gridSlots[$resourceId]->get($slotKey);
+                        $reference = $slot['booking']['reference'] ?? null;
+
+                        if ($reference === null || ($coveredBookingSlots[$resourceId][$slotKey] ?? false)) {
+                            continue;
+                        }
+
+                        $span = 1;
+                        $lastSlot = $slot;
+                        for ($nextIndex = $rowIndex + 1; $nextIndex < $timeRows->count(); $nextIndex++) {
+                            $nextRow = $timeRows[$nextIndex];
+                            $nextKey = $nextRow['booking_date'].'|'.$nextRow['start_time'];
+                            $nextSlot = $gridSlots[$resourceId]->get($nextKey);
+
+                            if (($nextSlot['booking']['reference'] ?? null) !== $reference) {
+                                break;
+                            }
+
+                            $span++;
+                            $lastSlot = $nextSlot;
+                            $coveredBookingSlots[$resourceId][$nextKey] = true;
+                        }
+
+                        $bookingSpans[$resourceId][$slotKey] = [
                             'rows' => $span,
                             'end_label' => $lastSlot['end_label_12_hour'],
                         ];
@@ -137,8 +170,10 @@
                                         $slot = $gridSlots[$gridResource->id]->get($slotKey);
                                         $openPlaySpan = $openPlaySpans[$gridResource->id][$slotKey] ?? null;
                                         $isCoveredOpenPlaySlot = $coveredOpenPlaySlots[$gridResource->id][$slotKey] ?? false;
+                                        $bookingSpan = $bookingSpans[$gridResource->id][$slotKey] ?? null;
+                                        $isCoveredBookingSlot = $coveredBookingSlots[$gridResource->id][$slotKey] ?? false;
                                     @endphp
-                                    @if ($isCoveredOpenPlaySlot) @continue @endif
+                                    @if ($isCoveredOpenPlaySlot || $isCoveredBookingSlot) @continue @endif
                                     @if ($slot && $slot['available'])
                                         <a
                                             href="{{ route('player.bookings.create', array_filter(['venueSlug' => $venue->slug, 'resource' => $gridResource->id, 'date' => $slot['booking_date'], 'start' => $slot['start_time'], 'duration' => $gridResource->booking_increment_minutes, 'campaign' => $slot['campaign'] ?? null])) }}"
@@ -158,6 +193,11 @@
                                             <span class="max-w-44 leading-4"><span class="block text-[10px] uppercase tracking-wide text-violet-600">Open Play · {{ $rowSlot['start_label_12_hour'] }}–{{ $openPlaySpan['end_label'] ?? $slot['end_label_12_hour'] }}</span>{{ $slot['open_play']['title'] }}<span class="mt-1 block text-[10px] font-medium text-violet-700">₱{{ number_format((float) $slot['open_play']['price_per_player'], 0) }} / player · {{ $slot['open_play']['joined_count'] }}/{{ $slot['open_play']['capacity'] }} joined</span></span>
                                             <span class="shrink-0 text-violet-700">Join →</span>
                                         </a>
+                                    @elseif ($slot && $slot['booking'])
+                                        <span data-booked-block="{{ $slot['booking']['reference'] }}" class="flex min-h-14 items-center justify-between rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs font-semibold text-slate-600" style="min-height: calc((3.5rem * {{ $bookingSpan['rows'] ?? 1 }}) + (0.5rem * {{ max(0, ($bookingSpan['rows'] ?? 1) - 1) }}))">
+                                            <span class="max-w-44 leading-4"><span class="block text-[10px] uppercase tracking-wide text-slate-400">{{ $slot['booking']['label'] }}</span><span class="mt-1 block text-slate-600">{{ $rowSlot['start_label_12_hour'] }}–{{ $bookingSpan['end_label'] ?? $slot['end_label_12_hour'] }}</span></span>
+                                            <span>{{ $slot['booking']['label'] }}</span>
+                                        </span>
                                     @else
                                         <span class="flex min-h-14 items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 text-xs font-medium text-slate-400"><span class="max-w-28 leading-4 text-slate-600">{{ $rowSlot['display_time_12_hour'] }}</span><span>Unavailable</span></span>
                                     @endif
@@ -196,9 +236,11 @@
                                     $slot = $gridSlots[$gridResource->id]->get($slotKey);
                                     $openPlaySpan = $openPlaySpans[$gridResource->id][$slotKey] ?? null;
                                     $isCoveredOpenPlaySlot = $coveredOpenPlaySlots[$gridResource->id][$slotKey] ?? false;
+                                    $bookingSpan = $bookingSpans[$gridResource->id][$slotKey] ?? null;
+                                    $isCoveredBookingSlot = $coveredBookingSlots[$gridResource->id][$slotKey] ?? false;
                                     $gridColumn = $loop->index + 2;
                                 @endphp
-                                @if ($isCoveredOpenPlaySlot) @continue @endif
+                                @if ($isCoveredOpenPlaySlot || $isCoveredBookingSlot) @continue @endif
                                 @if ($slot && $slot['available'])
                                     <a
                                         href="{{ route('player.bookings.create', array_filter(['venueSlug' => $venue->slug, 'resource' => $gridResource->id, 'date' => $slot['booking_date'], 'start' => $slot['start_time'], 'duration' => $gridResource->booking_increment_minutes, 'campaign' => $slot['campaign'] ?? null])) }}"
@@ -214,6 +256,10 @@
                                     <a href="{{ $slot['open_play']['url'] }}" data-open-play-block="{{ $slot['open_play']['reference'] }}" class="m-0.5 flex min-h-12 flex-col items-center justify-center rounded-lg border border-violet-400/50 bg-violet-900/50 px-2 text-center text-[10px] font-semibold text-violet-100 transition hover:bg-violet-800/70" style="grid-column:{{ $gridColumn }};grid-row:{{ $gridRow }} / span {{ $openPlaySpan['rows'] ?? 1 }}" aria-label="View Open Play {{ $slot['open_play']['title'] }}, {{ $rowSlot['start_label_12_hour'] }} to {{ $openPlaySpan['end_label'] ?? $slot['end_label_12_hour'] }}">
                                         <span class="uppercase tracking-wide text-[9px] text-violet-300">Open Play</span><span class="mt-0.5 max-w-full leading-4">{{ $slot['open_play']['title'] }}</span><span class="mt-1 text-[9px] text-violet-200">{{ $rowSlot['start_label_12_hour'] }}–{{ $openPlaySpan['end_label'] ?? $slot['end_label_12_hour'] }}</span><span class="mt-1 text-[9px] font-medium text-violet-200">₱{{ number_format((float) $slot['open_play']['price_per_player'], 0) }} / player</span><span class="mt-0.5 text-[9px] font-medium text-violet-200">{{ $slot['open_play']['joined_count'] }}/{{ $slot['open_play']['capacity'] }} joined</span><span class="mt-2 text-[9px] font-semibold text-white">View session →</span>
                                     </a>
+                                @elseif ($slot && $slot['booking'])
+                                    <span data-booked-block="{{ $slot['booking']['reference'] }}" class="m-0.5 flex min-h-12 flex-col items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 text-center text-[10px] font-semibold text-slate-200" style="grid-column:{{ $gridColumn }};grid-row:{{ $gridRow }} / span {{ $bookingSpan['rows'] ?? 1 }}" aria-label="{{ $slot['booking']['label'] }}, {{ $rowSlot['start_label_12_hour'] }} to {{ $bookingSpan['end_label'] ?? $slot['end_label_12_hour'] }}">
+                                        <span class="uppercase tracking-wide text-[9px] text-slate-400">{{ $slot['booking']['label'] }}</span><span class="mt-1 text-[9px] text-slate-300">{{ $rowSlot['start_label_12_hour'] }}–{{ $bookingSpan['end_label'] ?? $slot['end_label_12_hour'] }}</span>
+                                    </span>
                                 @else
                                     <span class="m-0.5 flex min-h-12 items-center justify-center rounded-lg border border-slate-800 bg-slate-900/80 px-2 text-[10px] font-medium text-slate-600" style="grid-column:{{ $gridColumn }};grid-row:{{ $gridRow }}">—</span>
                                 @endif
