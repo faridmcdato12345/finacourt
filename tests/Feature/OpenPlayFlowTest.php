@@ -854,6 +854,75 @@ class OpenPlayFlowTest extends TestCase
         $this->assertSame(OpenPlayStatus::Completed, $session->refresh()->status);
     }
 
+    public function test_owner_can_create_a_shared_two_court_session_and_run_a_fifo_rotation(): void
+    {
+        [$organization, $venue, $firstCourt, $owner] = $this->setupInventory('Shared Court Open Play');
+        $secondCourt = CourtResource::factory()->for($venue)->for($firstCourt->sport)->create([
+            'name' => 'Court 2', 'booking_increment_minutes' => 30, 'is_active' => true,
+        ]);
+        $otherSport = Sport::factory()->create(['is_active' => true]);
+        $otherSportCourt = CourtResource::factory()->for($venue)->for($otherSport)->create([
+            'name' => 'Other sport court', 'booking_increment_minutes' => 30, 'is_active' => true,
+        ]);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.store'), $this->sessionData($firstCourt, [
+            'resource_ids' => [$firstCourt->getKey(), $secondCourt->getKey()],
+            'players_per_court' => 2,
+            'capacity' => 3,
+        ]))->assertSessionHasErrors('capacity');
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.store'), $this->sessionData($firstCourt, [
+            'resource_ids' => [$firstCourt->getKey(), $otherSportCourt->getKey()],
+            'players_per_court' => 2,
+            'capacity' => 4,
+        ]))->assertSessionHasErrors('resource_ids');
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.store'), $this->sessionData($firstCourt, [
+            'resource_ids' => [$firstCourt->getKey(), $secondCourt->getKey()],
+            'players_per_court' => 2,
+            'capacity' => 4,
+        ]))->assertRedirect();
+
+        $session = OpenPlay::query()->sole();
+        $this->assertSame(2, $session->resources()->count());
+        $this->assertSame(2, $session->players_per_court);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.store'), $this->sessionData($secondCourt, [
+            'start_time' => '09:30',
+            'end_time' => '10:30',
+        ]))->assertSessionHasErrors('session');
+
+        $session->update([
+            'starts_at' => now('UTC')->subHour(),
+            'ends_at' => now('UTC')->addHour(),
+        ]);
+        $players = collect(range(1, 2))->map(fn () => $session->participants()->create([
+            'user_id' => User::factory()->create()->getKey(),
+            'status' => OpenPlayParticipantStatus::Confirmed,
+            'payment_status' => PaymentStatus::Paid,
+            'amount' => '150.00', 'service_fee' => '0.00', 'total_paid' => '150.00', 'currency' => 'PHP', 'joined_at' => now('UTC'),
+        ]));
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.start', $session))->assertRedirect();
+        foreach ($players as $player) {
+            $this->owner($owner, $organization)->patch(route('owner.open-plays.participants.attendance', [$session, $player]), ['status' => 'checked_in'])->assertRedirect();
+        }
+        $this->assertDatabaseCount('open_play_live_queue_entries', 2);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.matches.store', $session), [
+            'resource_id' => $secondCourt->getKey(),
+            'participant_ids' => $players->pluck('id')->all(),
+        ])->assertRedirect();
+        $this->assertDatabaseHas('open_play_live_matches', ['open_play_id' => $session->getKey(), 'resource_id' => $secondCourt->getKey(), 'status' => 'active']);
+        $this->assertDatabaseCount('open_play_live_queue_entries', 2);
+        $this->assertDatabaseHas('open_play_live_queue_entries', ['status' => 'playing']);
+
+        $match = $session->liveMatches()->where('status', 'active')->sole();
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.matches.finish', [$session, $match]))->assertRedirect();
+        $this->assertDatabaseMissing('open_play_live_queue_entries', ['status' => 'playing']);
+        $this->assertDatabaseHas('open_play_live_queue_entries', ['games_played' => 1, 'status' => 'queued']);
+    }
+
     /** @return array{Organization, Venue, CourtResource, User} */
     private function setupInventory(string $name = 'Open Play Test Courts'): array
     {

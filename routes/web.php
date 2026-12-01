@@ -306,6 +306,7 @@ Route::prefix('player')->name('player.')->middleware(['auth', 'throttle:authenti
     Route::get('/bookings', [PlayerBookingController::class, 'index'])->name('bookings.index');
     Route::get('/open-plays', [PlayerOpenPlayController::class, 'index'])->name('open-plays.index');
     Route::get('/open-plays/{reference}', [PlayerOpenPlayController::class, 'show'])->name('open-plays.show');
+    Route::get('/open-plays/{reference}/live-state', [PlayerOpenPlayController::class, 'liveState'])->name('open-plays.live-state');
     Route::post('/open-plays/{reference}/join', [PlayerOpenPlayController::class, 'join'])
         ->middleware('throttle:player-booking')->name('open-plays.join');
     Route::post('/open-plays/{reference}/checkout', [PlayerOpenPlayController::class, 'checkout'])
@@ -416,6 +417,10 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->name('open-plays.participants.attendance');
     Route::patch('/open-plays/{openPlay}/participants/{participant}/payment', [OwnerOpenPlayController::class, 'payment'])
         ->name('open-plays.participants.payment');
+    Route::post('/open-plays/{openPlay}/live/start', [OwnerOpenPlayController::class, 'startLive'])->name('open-plays.live.start');
+    Route::patch('/open-plays/{openPlay}/participants/{participant}/queue', [OwnerOpenPlayController::class, 'queue'])->name('open-plays.participants.queue');
+    Route::post('/open-plays/{openPlay}/live/matches', [OwnerOpenPlayController::class, 'startMatch'])->name('open-plays.live.matches.store');
+    Route::post('/open-plays/{openPlay}/live/matches/{match}/finish', [OwnerOpenPlayController::class, 'finishMatch'])->name('open-plays.live.matches.finish');
     Route::get('/loyalty', OwnerLoyaltyController::class)->name('loyalty.index');
     Route::get('/booking-links', [OwnerBookingLinkController::class, 'index'])
         ->name('booking-links.index');

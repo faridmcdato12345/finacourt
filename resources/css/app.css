@@ -392,7 +392,10 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
     width: auto;
     max-width: 27rem;
     margin-inline: auto;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* Guests and signed-in players both have five primary destinations.
+     * Keeping the same fixed five-column grid prevents the guest Open Plays
+     * shortcut from wrapping beneath the dock. */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.2rem;
     box-sizing: border-box;
     padding: 0.4rem;
@@ -403,10 +406,6 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
     backdrop-filter: blur(18px);
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
-}
-
-.player-mobile-dock[data-authenticated] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .player-mobile-dock a {

@@ -135,7 +135,12 @@ class AvailabilityService
         ?int $ignoreId = null,
     ): bool {
         return OpenPlay::query()
-            ->where('resource_id', $resourceId)
+            ->where(function ($query) use ($resourceId): void {
+                $query->whereHas('resources', fn ($resources) => $resources->where('resources.id', $resourceId))
+                    // Keeps direct model-created legacy sessions safe during the
+                    // transition; migrated and newly-created sessions use the pivot.
+                    ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('resources')->where('resource_id', $resourceId));
+            })
             ->blocking($ignoreId)
             ->where('starts_at', '<', $endAt)
             ->where('ends_at', '>', $startAt)
@@ -186,7 +191,10 @@ class AvailabilityService
             ->overlapping($day->utc(), $queryEnd->utc())
             ->get(['starts_at', 'ends_at']);
         $openPlays = OpenPlay::query()
-            ->where('resource_id', $resource->getKey())
+            ->where(function ($query) use ($resource): void {
+                $query->whereHas('resources', fn ($resources) => $resources->where('resources.id', $resource->getKey()))
+                    ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('resources')->where('resource_id', $resource->getKey()));
+            })
             ->blocking()
             ->where('starts_at', '<', $queryEnd->utc())
             ->where('ends_at', '>', $day->utc())

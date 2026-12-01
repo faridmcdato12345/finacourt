@@ -8,6 +8,7 @@
         $isPayAtVenue = $payment?->mode === \App\Enums\PaymentMode::PayAtVenue;
         $paymentRecorded = $participant->payment_status === \App\Enums\PaymentStatus::Paid;
         $hasPaymentReview = $participant->payments->contains(fn ($payment) => $payment->requires_review);
+        $courts = $session->resources->isNotEmpty() ? $session->resources : collect([$session->resource])->filter();
     @endphp
 
     <section class="bg-court-950 text-white">
@@ -20,7 +21,7 @@
             </div>
 
             <h1 class="mt-5 text-4xl font-semibold">{{ $session->title }}</h1>
-            <p class="mt-3 text-court-100">{{ $session->venue->name }} · {{ $session->resource->name }}</p>
+            <p class="mt-3 text-court-100">{{ $session->venue->name }} · {{ $courts->pluck('name')->join(', ') }}</p>
             <p class="mt-2 text-court-200">{{ $start->format('D, M j, Y') }} · {{ $start->format('g:i A') }}–{{ $end->format('g:i A') }}</p>
         </div>
     </section>
@@ -88,6 +89,23 @@
                         <p class="mt-3 text-sm leading-6 text-slate-700">{{ $loyaltyBalance['stamps'] }} stamps earned · {{ $loyaltyBalance['rewards_available'] }} rewards ready. A stamp is awarded only after this online-paid session ends, you are checked in, and the owner completes the session. One stamp per venue-local day.</p>
                     </div>
                 @endif
+
+                @if ($liveState['started'] && ! $liveState['ended'] && in_array($participant->status->value, ['confirmed', 'checked_in']))
+                    <div class="app-card p-6" data-open-play-live-status data-status-url="{{ route('player.open-plays.live-state', $session->reference) }}">
+                        <p class="eyebrow">Live Open Play</p>
+                        <h2 class="mt-2 text-xl font-semibold">{{ ($liveState['you']['status'] ?? null) === 'playing' ? 'You are on court' : (($liveState['you']['status'] ?? null) === 'queued' ? 'You are in the queue' : 'Check in with staff') }}</h2>
+                        <p class="mt-3 text-sm text-slate-600" data-open-play-live-copy>
+                            @if (($liveState['you']['status'] ?? null) === 'queued')
+                                You are #{{ $liveState['you']['position'] }} in the queue. {{ $liveState['queue_count'] }} player{{ $liveState['queue_count'] === 1 ? '' : 's' }} waiting.
+                            @elseif (($liveState['you']['status'] ?? null) === 'playing')
+                                A staff member has assigned you to a court. Have a great game!
+                            @else
+                                Check in with staff when you arrive to join the live rotation.
+                            @endif
+                        </p>
+                        <p class="mt-2 text-xs text-slate-400">This private status refreshes automatically; other players’ names are not shown.</p>
+                    </div>
+                @endif
             </div>
 
             <aside class="space-y-5">
@@ -132,3 +150,22 @@
         </div>
     </section>
 @endsection
+
+@push('scripts')
+<script>
+document.querySelectorAll('[data-open-play-live-status]').forEach((element) => {
+    const copy = element.querySelector('[data-open-play-live-copy]');
+    window.setInterval(async () => {
+        try {
+            const response = await fetch(element.dataset.statusUrl, {headers: {'Accept': 'application/json'}});
+            if (!response.ok) return;
+            const state = await response.json();
+            if (!state.started || state.ended || !state.you) return;
+            copy.textContent = state.you.status === 'queued'
+                ? `You are #${state.you.position} in the queue. ${state.queue_count} player${state.queue_count === 1 ? '' : 's'} waiting.`
+                : state.you.status === 'playing' ? 'A staff member has assigned you to a court. Have a great game!' : 'Check in with staff when you arrive to join the live rotation.';
+        } catch (_) {}
+    }, 15000);
+});
+</script>
+@endpush

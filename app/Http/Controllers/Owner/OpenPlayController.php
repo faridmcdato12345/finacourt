@@ -14,6 +14,8 @@ use App\Models\OpenPlay;
 use App\Models\OpenPlayParticipant;
 use App\OpenPlays\ManageOpenPlay;
 use App\OpenPlays\MarkOpenPlayAttendance;
+use App\OpenPlays\RunOpenPlaySession;
+use App\Models\OpenPlayLiveMatch;
 use App\Payments\TransitionOpenPlayManualPayment;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +33,7 @@ class OpenPlayController extends Controller
     {
         Gate::authorize('viewAny', [OpenPlay::class, $context->organization()]);
         $paginator = $this->counts($context->organization()->openPlays())
-            ->with(['venue:id,name', 'resource:id,name', 'sport:id,name'])
+            ->with(['venue:id,name', 'resource:id,name', 'resources:id,name', 'sport:id,name'])
             ->withSum(['participants as revenue' => fn (Builder $query) => $query
                 ->where('payment_status', PaymentStatus::Paid)
                 ->whereNotNull('joined_at')], 'amount')
@@ -65,7 +67,7 @@ class OpenPlayController extends Controller
     {
         Gate::authorize('view', $openPlay);
         $openPlay->load([
-            'venue:id,name,slug,city,province', 'resource:id,name', 'sport:id,name',
+            'venue:id,name,slug,city,province', 'resource:id,name', 'resources:id,name', 'sport:id,name',
             'participants' => fn ($query) => $query->with(['user:id,name,email', 'payments'])->orderBy('created_at'),
         ]);
         $openPlay->loadCount(['participants as confirmed_count' => fn (Builder $query) => $query->whereIn('status', $this->confirmedStatuses())]);
@@ -92,13 +94,16 @@ class OpenPlayController extends Controller
             ]),
             'can_mark_attendance' => $openPlay->starts_at->isPast(),
             'can_complete' => $openPlay->ends_at->isPast() && ! in_array($openPlay->status, [OpenPlayStatus::Cancelled, OpenPlayStatus::Completed], true),
+            'can_operate' => Gate::allows('operate', $openPlay),
+            'can_manage_inventory' => Gate::allows('update', $openPlay),
+            'live' => app(RunOpenPlaySession::class)->state($openPlay),
         ]);
     }
 
     public function edit(OpenPlay $openPlay, TenantContext $context): Response
     {
         Gate::authorize('update', $openPlay);
-        $openPlay->load(['venue:id,name', 'resource:id,name', 'sport:id,name']);
+        $openPlay->load(['venue:id,name', 'resource:id,name', 'resources:id,name', 'sport:id,name']);
 
         return Inertia::render('Owner/OpenPlays/Edit', [
             ...$this->options($context),
@@ -136,14 +141,18 @@ class OpenPlayController extends Controller
         OpenPlay $openPlay,
         OpenPlayParticipant $participant,
         MarkOpenPlayAttendance $attendance,
+        RunOpenPlaySession $live,
     ): RedirectResponse {
-        Gate::authorize('update', $openPlay);
+        Gate::authorize('operate', $openPlay);
         abort_unless($participant->open_play_id === $openPlay->getKey(), 404);
         $validated = $request->validate(['status' => ['required', Rule::in([
             OpenPlayParticipantStatus::CheckedIn->value,
             OpenPlayParticipantStatus::NoShow->value,
         ])]]);
-        $attendance->handle($openPlay, $participant, OpenPlayParticipantStatus::from($validated['status']));
+        $updated = $attendance->handle($openPlay, $participant, OpenPlayParticipantStatus::from($validated['status']));
+        if ($updated->status === OpenPlayParticipantStatus::CheckedIn) {
+            $live->queueParticipant($openPlay, $updated);
+        }
 
         return back()->with('status', 'Attendance updated.');
     }
@@ -155,7 +164,7 @@ class OpenPlayController extends Controller
         TenantContext $context,
         TransitionOpenPlayManualPayment $payments,
     ): RedirectResponse {
-        Gate::authorize('update', $openPlay);
+        Gate::authorize('operate', $openPlay);
         abort_unless($participant->open_play_id === $openPlay->getKey(), 404);
 
         $validated = $request->validate([
@@ -178,10 +187,53 @@ class OpenPlayController extends Controller
 
     public function complete(OpenPlay $openPlay, ManageOpenPlay $manager): RedirectResponse
     {
-        Gate::authorize('update', $openPlay);
+        Gate::authorize('operate', $openPlay);
         $manager->complete($openPlay);
 
         return back()->with('status', 'Open Play marked completed. Participant and financial history remains available.');
+    }
+
+    public function startLive(OpenPlay $openPlay, RunOpenPlaySession $live): RedirectResponse
+    {
+        Gate::authorize('operate', $openPlay);
+        $live->start($openPlay, request()->user());
+
+        return back()->with('status', 'Live queue started. Checked-in players are ready to assign to courts.');
+    }
+
+    public function queue(
+        Request $request,
+        OpenPlay $openPlay,
+        OpenPlayParticipant $participant,
+        RunOpenPlaySession $live,
+    ): RedirectResponse {
+        Gate::authorize('operate', $openPlay);
+        abort_unless($participant->open_play_id === $openPlay->getKey(), 404);
+        $validated = $request->validate(['status' => ['required', Rule::in(['queued', 'paused'])]]);
+        $live->setQueueState($openPlay, $participant, $request->user(), $validated['status']);
+
+        return back()->with('status', $validated['status'] === 'paused' ? 'Player paused from the live queue.' : 'Player returned to the live queue.');
+    }
+
+    public function startMatch(Request $request, OpenPlay $openPlay, RunOpenPlaySession $live): RedirectResponse
+    {
+        Gate::authorize('operate', $openPlay);
+        $validated = $request->validate([
+            'resource_id' => ['required', 'integer'],
+            'participant_ids' => ['required', 'array'],
+            'participant_ids.*' => ['integer', 'distinct'],
+        ]);
+        $live->startMatch($openPlay, $request->user(), (int) $validated['resource_id'], $validated['participant_ids']);
+
+        return back()->with('status', 'Court game started. Players will return to the queue when it is finished.');
+    }
+
+    public function finishMatch(OpenPlay $openPlay, OpenPlayLiveMatch $match, RunOpenPlaySession $live): RedirectResponse
+    {
+        Gate::authorize('operate', $openPlay);
+        $live->finishMatch($openPlay, $match, request()->user());
+
+        return back()->with('status', 'Game finished. Players were returned to the back of the queue.');
     }
 
     private function options(TenantContext $context): array
@@ -195,6 +247,8 @@ class OpenPlayController extends Controller
                 ->map(fn (CourtResource $resource) => [
                     'id' => $resource->getKey(),
                     'label' => "{$resource->venue->name} — {$resource->name} ({$resource->sport->name})",
+                    'venue_id' => $resource->venue_id,
+                    'sport_id' => $resource->sport_id,
                     'venue' => $resource->venue->name,
                     'court' => $resource->name,
                     'sport' => $resource->sport->name,
@@ -211,6 +265,9 @@ class OpenPlayController extends Controller
 
     private function payload(OpenPlay $session): array
     {
+        $courts = $session->relationLoaded('resources') && $session->resources->isNotEmpty()
+            ? $session->resources
+            : collect([$session->resource])->filter();
         $start = $session->starts_at->setTimezone($session->timezone);
         $end = $session->ends_at->setTimezone($session->timezone);
         $confirmed = (int) ($session->confirmed_count ?? $session->confirmedCount());
@@ -222,12 +279,16 @@ class OpenPlayController extends Controller
         return [
             'id' => $session->getKey(), 'reference' => $session->reference, 'title' => $session->title,
             'description' => $session->description, 'rules' => $session->rules,
-            'resource_id' => $session->resource_id, 'venue' => $session->venue?->name,
-            'court' => $session->resource?->name, 'sport' => $session->sport?->name,
+            'resource_id' => $session->resource_id,
+            'resource_ids' => $courts->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+            'courts' => $courts->map(fn (CourtResource $resource) => ['id' => $resource->getKey(), 'name' => $resource->name])->values(),
+            'venue' => $session->venue?->name,
+            'court' => $courts->pluck('name')->join(', '),
+            'sport' => $session->sport?->name,
             'session_date' => $start->toDateString(), 'start_time' => $start->format('H:i'), 'end_time' => $end->format('H:i'),
             'date_label' => $start->format('D, M j, Y'), 'time_label' => $start->format('g:i A').'–'.$end->format('g:i A'),
             'timezone' => $session->timezone, 'price_per_player' => $session->price_per_player,
-            'capacity' => $session->capacity, 'confirmed_count' => $confirmed,
+            'capacity' => $session->capacity, 'players_per_court' => $session->players_per_court, 'confirmed_count' => $confirmed,
             'active_hold_count' => $activeHolds,
             'spots_left' => max(0, $session->capacity - $confirmed - $activeHolds),
             'skill_level' => $session->skill_level->value, 'skill_label' => $session->skill_level->label(),

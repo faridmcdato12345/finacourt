@@ -10,6 +10,7 @@ use App\Models\OpenPlay;
 use App\OpenPlays\CancelOpenPlayParticipation;
 use App\OpenPlays\JoinOpenPlay;
 use App\OpenPlays\OpenPlayLoyalty;
+use App\OpenPlays\RunOpenPlaySession;
 use App\Payments\ApplyVerifiedPaymentEvent;
 use App\Payments\Contracts\ReconcilesHostedCheckout;
 use App\Payments\PaymentProviderRegistry;
@@ -24,7 +25,7 @@ class OpenPlayController extends Controller
     public function index(Request $request, OpenPlayLoyalty $loyalty): View
     {
         $participations = $request->user()->openPlayParticipations()
-            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.sport:id,name', 'payment'])
+            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.resources:id,name', 'openPlay.sport:id,name', 'payment'])
             ->where(function ($query): void {
                 $query->whereNot('status', OpenPlayParticipantStatus::Expired)
                     ->orWhereHas('payments', fn ($query) => $query->where('requires_review', true));
@@ -85,7 +86,7 @@ class OpenPlayController extends Controller
     {
         $participant = $request->user()->openPlayParticipations()
             ->whereHas('openPlay', fn ($query) => $query->where('reference', $reference))
-            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.sport:id,name', 'payment', 'payments'])
+            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.resources:id,name', 'openPlay.sport:id,name', 'payment', 'payments'])
             ->firstOrFail();
 
         return view('player.open-plays.show', [
@@ -94,6 +95,7 @@ class OpenPlayController extends Controller
             'loyaltyBalance' => $participant->openPlay->loyalty_eligible
                 ? $loyalty->balance($participant->openPlay->venue, $request->user()->getKey())
                 : null,
+            'liveState' => app(RunOpenPlaySession::class)->state($participant->openPlay, $participant),
             'seo' => [
                 'title' => $participant->openPlay->title,
                 'description' => 'Your private Open Play participation details.',
@@ -183,6 +185,14 @@ class OpenPlayController extends Controller
                 : 'Your Open Play spot was cancelled. The cancellation cutoff has passed, so no refund is due.');
 
         return back()->with('status', $message);
+    }
+
+    public function liveState(Request $request, string $reference, RunOpenPlaySession $live): \Illuminate\Http\JsonResponse
+    {
+        $participant = $this->playerParticipant($request, $reference);
+        abort_unless(in_array($participant->status, [OpenPlayParticipantStatus::Confirmed, OpenPlayParticipantStatus::CheckedIn], true), 403);
+
+        return response()->json($live->state($participant->openPlay, $participant));
     }
 
     private function playerParticipant(Request $request, string $reference): \App\Models\OpenPlayParticipant

@@ -28,7 +28,7 @@ class OpenPlayController extends Controller
         ]);
         $sessions = $this->counts(OpenPlay::query())
             ->publicUpcoming()
-            ->with(['venue:id,organization_id,name,slug,city,city_slug,province,is_published,verified_at', 'resource:id,name', 'sport:id,name,slug'])
+            ->with(['venue:id,organization_id,name,slug,city,city_slug,province,is_published,verified_at', 'resource:id,name', 'resources:id,name', 'sport:id,name,slug'])
             ->when($validated['sport'] ?? null, fn (Builder $query, string $sport) => $query->whereHas('sport', fn (Builder $query) => $query->where('slug', $sport)))
             ->when($validated['city'] ?? null, fn (Builder $query, string $city) => $query->whereHas('venue', fn (Builder $query) => $query->where('city_slug', $city)))
             ->when($validated['date'] ?? null, fn (Builder $query, string $date) => $query->whereDate('starts_at', $date))
@@ -66,7 +66,7 @@ class OpenPlayController extends Controller
             ->where('reference', $reference)
             ->whereIn('status', [OpenPlayStatus::Published, OpenPlayStatus::Full])
             ->whereHas('venue', fn (Builder $query) => $query->marketplace())
-            ->with(['venue.organization:id,name', 'venue.photos', 'resource:id,name', 'sport:id,name,slug'])
+            ->with(['venue.organization:id,name', 'venue.photos', 'resource:id,name', 'resources:id,name', 'sport:id,name,slug'])
             ->firstOrFail();
         $analytics->recordOpenPlayViewed($request, $session);
         $participant = $request->user()?->openPlayParticipations()
