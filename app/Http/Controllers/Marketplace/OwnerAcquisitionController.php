@@ -15,7 +15,7 @@ class OwnerAcquisitionController extends Controller
     public function show(PlatformServiceFeeCalculator $serviceFees): View
     {
         $canonical = route('marketplace.for-owners');
-        $description = 'FinACourt is court booking software for Philippine sports venues. Manage reservations, get discovered, fill empty court hours, and track booking sources.';
+        $description = 'FinACourt is court booking software for Philippine sports venues. Manage reservations, Open Play sessions, loyalty, promotions, payouts, and player growth in one owner workspace.';
         $faq = $this->ownerFaq();
 
         return view('marketplace.owners', [
@@ -141,7 +141,19 @@ class OwnerAcquisitionController extends Controller
             ],
             [
                 'question' => 'Can I manage court schedules and pricing?',
-                'answer' => 'Yes. Owners control their courts, opening hours, normal rates, availability, booking records, and published promotions from the owner workspace.',
+                'answer' => 'Yes. Owners control their courts, opening hours, normal rates, time-based prices, availability, booking records, promotions, and payment status from the owner workspace.',
+            ],
+            [
+                'question' => 'Can I run an Open Play session?',
+                'answer' => 'Yes. An owner can publish an Open Play session for one or more compatible courts, set the player price and capacity, then let players reserve and pay for their own spots. The owner or permitted staff can manage check-in and live court rotation during the session.',
+            ],
+            [
+                'question' => 'Can I offer loyalty rewards?',
+                'answer' => 'Yes. Loyalty is optional and inactive by default. Owners choose the stamps required, percentage discount, and discount cap for court bookings. Open Play loyalty is separate and must be enabled for eligible sessions.',
+            ],
+            [
+                'question' => 'What if a court becomes unavailable?',
+                'answer' => 'Owners can use an emergency closure to review affected bookings, notify players, and submit eligible online refunds for platform review. Normal availability blocks are available for planned downtime.',
             ],
             [
                 'question' => 'When can I receive my court earnings?',
@@ -149,7 +161,7 @@ class OwnerAcquisitionController extends Controller
             ],
             [
                 'question' => 'Can FinACourt help my venue get more players?',
-                'answer' => 'FinACourt can make a published venue discoverable in its marketplace, show grouped local search demand, help promote open court times, and help eligible past players return. It does not guarantee bookings or search rankings.',
+                'answer' => 'FinACourt can make a published venue discoverable in its marketplace, show grouped local search demand, help promote open court times, run Open Play sessions, and help eligible past players return. It does not guarantee bookings or search rankings.',
             ],
             [
                 'question' => 'Can I use FinACourt with another booking system?',

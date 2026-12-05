@@ -934,7 +934,7 @@ html[data-theme='dark'] .open-play-loyalty-panel {
     color: #f5f3ff;
 }
 
-html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-900, .text-slate-800) {
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-950, .text-slate-900, .text-slate-800) {
     color: #faf5ff;
 }
 
@@ -955,6 +955,20 @@ html[data-theme='dark'] .open-play-loyalty-chip {
 
 html[data-theme='dark'] .open-play-loyalty-reward {
     background-color: #211a43;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel .border-violet-200 {
+    border-color: #514184;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel .open-play-loyalty-save {
+    border-color: #6d5ca0;
+    background-color: #29214f;
+    color: #e9d5ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel .open-play-loyalty-save:hover {
+    background-color: #3a2d68;
 }
 
 html[data-theme='dark'] [class~='hover:bg-slate-100']:hover {
