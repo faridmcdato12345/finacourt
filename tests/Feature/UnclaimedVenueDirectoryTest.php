@@ -133,6 +133,37 @@ class UnclaimedVenueDirectoryTest extends TestCase
         ]);
     }
 
+    public function test_platform_assisted_handover_requires_a_verified_recipient_email_and_explicit_operator_confirmation(): void
+    {
+        $listing = VenueDirectoryListing::factory()->published()->create();
+        $admin = User::factory()->platformAdmin()->create();
+        $recipient = User::factory()->create(['email' => 'real.owner@example.com']);
+
+        $this->actingAs($admin)
+            ->postJson(route('platform.directory.claim-invitations.store', $listing), [
+                'platform_assisted' => true,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['recipient_email', 'platform_verification_confirmed']);
+
+        $response = $this->postJson(route('platform.directory.claim-invitations.store', $listing), [
+            'platform_assisted' => true,
+            'recipient_email' => strtoupper($recipient->email),
+            'platform_verification_confirmed' => true,
+        ])
+            ->assertOk()
+            ->assertJsonPath('invitation.mode', 'platform_assisted')
+            ->assertJsonPath('invitation.recipient_email_hint', 'r*********@example.com');
+
+        $invitation = VenueClaimInvitation::query()->sole();
+        $this->assertTrue($invitation->isPlatformAssisted());
+        $this->assertSame($recipient->email, $invitation->recipient_email);
+        $this->assertSame($admin->getKey(), $invitation->platform_verified_by_user_id);
+        $this->assertNotNull($invitation->platform_verified_at);
+        $this->assertNotEmpty($invitation->prepared_snapshot);
+        $this->assertStringContainsString('/owner/venue-invitations/', $response->json('claim_invitation.url'));
+    }
+
     public function test_replacing_expiring_and_revoking_private_links_blocks_old_secrets(): void
     {
         config(['directory.claim_invitation_hours' => 1]);
@@ -948,6 +979,90 @@ class UnclaimedVenueDirectoryTest extends TestCase
             'venue_directory_listing_id' => $listing->getKey(),
             'event_type' => 'listing_marked_closed',
         ]);
+    }
+
+    public function test_platform_assisted_handover_binds_the_link_to_the_verified_recipient_and_skips_claim_proof(): void
+    {
+        $sport = Sport::factory()->create();
+        $listing = $this->publishedListing($sport);
+        $admin = User::factory()->platformAdmin()->create();
+        [$recipient, $previousOrganization] = $this->ownerWithOrganization();
+        $issued = app(VenueClaimInvitationService::class)->issuePlatformAssisted(
+            $listing,
+            $admin,
+            $recipient->email,
+        );
+
+        $this->actingAs($recipient)
+            ->withSession(['tenant.organization_id' => $previousOrganization->getKey()])
+            ->get(route('owner.directory-claims.invitations.create', $issued['token']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('onboarding.source', 'platform_assisted')
+                ->where('onboarding.stage', 'accept_platform_assisted'));
+
+        $response = $this->post(route('owner.directory-claims.invitations.accept-platform-assisted', $issued['token']));
+        $response->assertRedirect(route('owner.onboarding.venue'));
+
+        $invitation = $issued['invitation']->fresh();
+        $organization = $invitation->acceptedOrganization;
+        $this->assertNotNull($organization);
+        $this->assertSame($recipient->getKey(), $invitation->used_by_user_id);
+        $this->assertNotNull($invitation->accepted_at);
+        $this->assertSame($organization->getKey(), session('tenant.organization_id'));
+        $this->assertDatabaseMissing('venue_claim_requests', [
+            'venue_directory_listing_id' => $listing->getKey(),
+        ]);
+        $this->assertDatabaseHas('memberships', [
+            'organization_id' => $organization->getKey(),
+            'user_id' => $recipient->getKey(),
+            'role' => MembershipRole::Owner->value,
+        ]);
+
+        $venue = $listing->fresh()->claimedVenue;
+        $this->assertNotNull($venue);
+        $this->assertSame($organization->getKey(), $venue->organization_id);
+        $this->assertFalse($venue->is_published);
+        $this->assertTrue($venue->sports()->whereKey($sport)->exists());
+        $this->assertCount(7, $venue->operatingHours);
+
+        $this->get(route('owner.onboarding.venue'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('onboarding.stage', 'handover_review')
+                ->where('ownerClaimOnboarding.restricted', true)
+                ->where('ownerClaimOnboarding.state', 'handover_review'));
+        $this->get(route('owner.dashboard'))->assertRedirect(route('owner.onboarding.venue'));
+
+        $this->post(route('owner.platform-assisted-handovers.confirm', $invitation))
+            ->assertRedirect(route('owner.onboarding.venue'));
+        $this->assertNotNull($invitation->fresh()->handover_confirmed_at);
+        $this->get(route('owner.dashboard'))->assertOk();
+        $this->assertDatabaseHas('venue_directory_audits', [
+            'venue_directory_listing_id' => $listing->getKey(),
+            'event_type' => 'platform_assisted_handover_confirmed',
+        ]);
+    }
+
+    public function test_platform_assisted_handover_rejects_a_different_verified_owner_account(): void
+    {
+        $listing = VenueDirectoryListing::factory()->published()->create();
+        $admin = User::factory()->platformAdmin()->create();
+        [$intendedRecipient] = $this->ownerWithOrganization();
+        [$otherOwner, $otherOrganization] = $this->ownerWithOrganization();
+        $issued = app(VenueClaimInvitationService::class)->issuePlatformAssisted(
+            $listing,
+            $admin,
+            $intendedRecipient->email,
+        );
+
+        $this->actingAs($otherOwner)
+            ->withSession(['tenant.organization_id' => $otherOrganization->getKey()])
+            ->get(route('owner.directory-claims.invitations.create', $issued['token']))
+            ->assertForbidden();
+
+        $this->assertNull($issued['invitation']->fresh()->used_at);
+        $this->assertNull($listing->fresh()->claimed_venue_id);
     }
 
     /** @return array{User, Organization} */

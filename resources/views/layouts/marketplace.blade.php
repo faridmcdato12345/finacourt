@@ -3,6 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="theme-color" content="#0369a1">
         <meta name="color-scheme" content="light dark">
         <meta name="mobile-web-app-capable" content="yes">
@@ -63,10 +64,12 @@
                         <span class="hidden sm:inline">Find courts</span>
                     </a>
                     <a href="{{ route('marketplace.deals') }}" @if (request()->routeIs('marketplace.deals')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 md:block">Deals</a>
+                    <a href="{{ route('marketplace.open-plays.index') }}" @if (request()->routeIs('marketplace.open-plays.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 lg:block">Open Play</a>
                     <a href="{{ route('marketplace.directory.index') }}" @if (request()->routeIs('marketplace.directory.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 lg:block">Venue guide</a>
                     @if (config('interactive-demo.enabled'))<a href="{{ route('interactive-demo.show') }}" class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 hover:text-court-800 xl:block">Live demo</a>@endif
                     @auth
-                        <a href="{{ route('player.bookings.index') }}" @if (request()->routeIs('player.bookings.*', 'player.preferences.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 sm:block">My bookings</a>
+                        <a href="{{ route('player.bookings.index') }}" @if (request()->routeIs('player.bookings.*', 'player.preferences.*', 'notifications.settings.*')) aria-current="page" @endif class="player-nav-link hidden whitespace-nowrap rounded-lg px-3 py-2 text-slate-700 hover:bg-slate-100 sm:block">My bookings</a>
+                        @include('partials.notification-bell')
                         <a href="{{ route('player.account.edit') }}" @if (request()->routeIs('player.account.*')) aria-current="page" @endif aria-label="My player account" class="player-nav-link grid size-10 shrink-0 place-items-center rounded-full border border-court-100 bg-court-50 font-semibold text-court-800 hover:border-court-300">
                             {{ str(auth()->user()->name)->substr(0, 1)->upper() }}
                         </a>
@@ -86,6 +89,7 @@
                             </summary>
                             <div class="absolute right-0 top-[calc(100%+0.6rem)] z-50 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/15">
                                 <a href="{{ route('marketplace.for-owners') }}" @if (request()->routeIs('marketplace.for-owners', 'marketplace.pricing')) aria-current="page" @endif class="block rounded-xl px-4 py-3 hover:bg-court-50"><span class="block text-sm font-semibold text-slate-900">For court owners</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">See how FinACourt helps your venue grow.</span></a>
+                                <a href="{{ route('marketplace.open-plays.index') }}" @if (request()->routeIs('marketplace.open-plays.*')) aria-current="page" @endif class="mt-1 block rounded-xl px-4 py-3 hover:bg-court-50"><span class="block text-sm font-semibold text-slate-900">Find Open Plays</span><span class="mt-0.5 block text-xs leading-5 text-slate-500">Join a scheduled group session near you.</span></a>
                                 @if (config('interactive-demo.enabled'))<a href="{{ route('interactive-demo.show') }}" class="mt-1 block rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Try the live demo</a>@endif
                                 <a href="{{ route('register') }}" class="mt-1 block rounded-xl bg-court-700 px-4 py-3 text-sm font-semibold text-white">List your courts</a>
                                 <div class="my-2 border-t border-slate-100"></div>
@@ -123,7 +127,7 @@
                     <button type="button" data-install-app hidden class="mt-5 rounded-xl border border-court-200 bg-court-50 px-4 py-2.5 text-sm font-semibold text-court-800">Install the web app</button>
                 </div>
                 <div class="grid gap-8 sm:grid-cols-2 xl:grid-cols-4">
-                    <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Play</p><nav class="mt-4 space-y-3 text-sm text-slate-600"><a class="block hover:text-court-700" href="{{ route('marketplace.courts.index') }}">Find courts</a><a class="block hover:text-court-700" href="{{ route('marketplace.directory.index') }}">Local venue guide</a><a class="block hover:text-court-700" href="{{ route('marketplace.deals') }}">Deals</a><a class="block hover:text-court-700" href="{{ route('player.bookings.index') }}">My bookings</a>@auth<a class="block hover:text-court-700" href="{{ route('player.account.edit') }}">My account</a>@endauth</nav></div>
+                    <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Play</p><nav class="mt-4 space-y-3 text-sm text-slate-600"><a class="block hover:text-court-700" href="{{ route('marketplace.courts.index') }}">Find courts</a><a class="block hover:text-court-700" href="{{ route('marketplace.open-plays.index') }}">Find Open Plays</a><a class="block hover:text-court-700" href="{{ route('marketplace.directory.index') }}">Local venue guide</a><a class="block hover:text-court-700" href="{{ route('marketplace.deals') }}">Deals</a><a class="block hover:text-court-700" href="{{ route('player.bookings.index') }}">My bookings</a>@auth<a class="block hover:text-court-700" href="{{ route('player.account.edit') }}">My account</a>@endauth</nav></div>
                     <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">For owners</p><nav class="mt-4 space-y-3 text-sm text-slate-600"><a class="block hover:text-court-700" href="{{ route('marketplace.for-owners') }}">Why join FinACourt</a><a class="block hover:text-court-700" href="{{ route('marketplace.pricing') }}">Pricing</a><a class="block hover:text-court-700" href="{{ route('register') }}">Create owner account</a><a class="block hover:text-court-700" href="{{ route('login') }}">Owner sign in</a></nav></div>
                     <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Marketplace</p><p class="mt-4 text-sm leading-6 text-slate-500">Courts under Find courts can be checked and booked live. Venue guide pages are clearly marked and ask players to contact the venue directly.</p></div>
                     <div><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Legal</p><nav class="mt-4 space-y-3 text-sm text-slate-600"><a class="block hover:text-court-700" href="{{ route('marketplace.privacy', [], false) }}">Privacy Policy</a><a class="block hover:text-court-700" href="{{ route('marketplace.terms', [], false) }}">Terms of Service</a></nav></div>
@@ -145,14 +149,20 @@
                 @include('marketplace.partials.icon', ['name' => 'tag', 'class' => 'size-5'])
                 <span>Deals</span>
             </a>
+            @guest
+                <a href="{{ route('marketplace.open-plays.index') }}" @if (request()->routeIs('marketplace.open-plays.*')) aria-current="page" @endif>
+                    @include('marketplace.partials.icon', ['name' => 'calendar', 'class' => 'size-5'])
+                    <span>Open Plays</span>
+                </a>
+            @endguest
             @auth
                 <a href="{{ route('player.bookings.index') }}" @if (request()->routeIs('player.bookings.*', 'player.preferences.*')) aria-current="page" @endif>
                     @include('marketplace.partials.icon', ['name' => 'calendar', 'class' => 'size-5'])
                     <span>Bookings</span>
                 </a>
-                <a href="{{ route('player.account.edit') }}" @if (request()->routeIs('player.account.*')) aria-current="page" @endif>
-                    @include('marketplace.partials.icon', ['name' => 'user', 'class' => 'size-5'])
-                    <span>Account</span>
+                <a href="{{ route('player.open-plays.index') }}" @if (request()->routeIs('player.open-plays.*')) aria-current="page" @endif>
+                    @include('marketplace.partials.icon', ['name' => 'calendar', 'class' => 'size-5'])
+                    <span>Open Plays</span>
                 </a>
             @else
                 <a href="{{ route('player.login') }}" @if (request()->routeIs('player.login', 'player.login.*')) aria-current="page" @endif>
@@ -161,5 +171,6 @@
                 </a>
             @endauth
         </nav>
+        @stack('scripts')
     </body>
 </html>

@@ -121,6 +121,8 @@ class ApplyPaymentTransition
             $this->analytics->recordBookingCompleted($booking);
             $this->notifications->confirmed($booking);
             $this->notifications->paymentReceived($booking);
+        } elseif ($target === PaymentStatus::Failed) {
+            $this->notifications->paymentFailed($booking->fresh());
         }
 
         return $payment->refresh();

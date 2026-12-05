@@ -212,6 +212,57 @@ function bindPlayerExperience() {
     });
 }
 
+function bindOpenPlayVenuePaymentWatchers() {
+    document.querySelectorAll('[data-open-play-venue-payment-watch]').forEach((watcher) => {
+        if (watcher.dataset.enhanced === 'true') return;
+        watcher.dataset.enhanced = 'true';
+
+        const url = watcher.dataset.statusUrl;
+        const initialStatus = watcher.dataset.paymentStatus;
+        if (!url || !initialStatus) return;
+
+        let checking = false;
+        const check = async () => {
+            if (checking || document.hidden) return;
+            checking = true;
+
+            try {
+                const response = await fetch(url, {
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        Accept: 'text/html',
+                    },
+                });
+                if (!response.ok) return;
+
+                const nextPage = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const nextWatcher = nextPage.querySelector('[data-open-play-venue-payment-watch]');
+                const nextStatus = nextWatcher?.dataset.paymentStatus;
+
+                // The marker disappears when payment is recorded or the spot is
+                // released. Reload once so every badge, message, and amount is
+                // rendered from the latest server-authoritative snapshot.
+                if (!nextStatus || nextStatus !== initialStatus) window.location.reload();
+            } catch (error) {
+                // A temporary offline/network failure must not interrupt the
+                // player's reservation page. The next visible check can retry.
+                console.warn('Open Play payment status check failed.', error);
+            } finally {
+                checking = false;
+            }
+        };
+
+        const interval = window.setInterval(check, 15000);
+        document.addEventListener('visibilitychange', check);
+        window.addEventListener('pagehide', () => {
+            window.clearInterval(interval);
+            document.removeEventListener('visibilitychange', check);
+        }, { once: true });
+    });
+}
+
 function bindConsecutiveSlotPickers() {
     document.querySelectorAll('[data-slot-picker]').forEach((picker) => {
         if (picker.dataset.enhanced === 'true') return;
@@ -443,6 +494,41 @@ function bindPageSharing() {
     });
 }
 
+function bindCourtCarousels() {
+    document.querySelectorAll('[data-court-carousel]').forEach((carousel) => {
+        if (carousel.dataset.enhanced === 'true') return;
+
+        const scroller = carousel.querySelector('[data-popular-courts-carousel]');
+        const previous = carousel.querySelector('[data-carousel-previous]');
+        const next = carousel.querySelector('[data-carousel-next]');
+        if (!scroller || !previous || !next) return;
+
+        carousel.dataset.enhanced = 'true';
+
+        const updateControls = () => {
+            const canScroll = scroller.scrollWidth > scroller.clientWidth + 1;
+            const atStart = scroller.scrollLeft <= 1;
+            const atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1;
+
+            previous.hidden = !canScroll || atStart;
+            next.hidden = !canScroll || atEnd;
+        };
+
+        const move = (direction) => {
+            scroller.scrollBy({
+                left: direction * Math.max(scroller.clientWidth * 0.82, 280),
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+            });
+        };
+
+        previous.addEventListener('click', () => move(-1));
+        next.addEventListener('click', () => move(1));
+        scroller.addEventListener('scroll', updateControls, { passive: true });
+        window.addEventListener('resize', updateControls);
+        requestAnimationFrame(updateControls);
+    });
+}
+
 function bindLiveScheduleNavigation() {
     document.querySelectorAll('[data-live-schedule-date]').forEach((link) => {
         if (link.dataset.enhanced === 'true') return;
@@ -474,32 +560,151 @@ function bindLiveScheduleNavigation() {
 }
 
 async function bindNotificationPermission(registration) {
-    const button = document.querySelector('[data-enable-notifications]');
-    if (!button || !('Notification' in window) || !registration) return;
-    button.hidden = Notification.permission === 'granted';
+    const legacyButton = document.querySelector('[data-enable-notifications]');
+    if (legacyButton && 'Notification' in window && registration) {
+        legacyButton.hidden = Notification.permission === 'granted';
+        legacyButton.addEventListener('click', () => window.location.assign('/account/notifications'));
+    }
+
+    const root = document.querySelector('[data-push-settings]');
+    const button = root?.querySelector('[data-enable-push]');
+    const testButton = root?.querySelector('[data-send-test-push]');
+    const status = root?.querySelector('[data-push-status]');
+    const iosGuidance = root?.querySelector('[data-push-ios-guidance]');
+    if (!root || !button || !('Notification' in window) || !registration) return;
+
+    const setStatus = (message) => { if (status) status.textContent = message; };
+    const base64ToUint8Array = (value) => {
+        const padding = '='.repeat((4 - (value.length % 4)) % 4);
+        const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+        return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    };
+    const arrayBufferToBase64Url = (value) => btoa(String.fromCharCode(...new Uint8Array(value)))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/g, '');
+    const isAppleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (iosGuidance && isAppleMobile && !isStandalone) iosGuidance.hidden = false;
+
+    if (!('PushManager' in window)) {
+        button.disabled = true;
+        setStatus('This browser does not support browser notifications. Email and in-app updates remain available.');
+        return;
+    }
+
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const persistSubscription = async (subscription) => {
+        const publicKey = subscription.getKey('p256dh');
+        const authKey = subscription.getKey('auth');
+        if (!publicKey || !authKey) throw new Error('Push subscription keys are missing');
+
+        const response = await fetch(root.dataset.subscribeUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify({
+                endpoint: subscription.endpoint,
+                keys: {
+                    p256dh: arrayBufferToBase64Url(publicKey),
+                    auth: arrayBufferToBase64Url(authKey),
+                },
+                contentEncoding: (PushManager.supportedContentEncodings || []).includes('aes128gcm') ? 'aes128gcm' : 'aesgcm',
+                deviceLabel: navigator.userAgent.slice(0, 120),
+            }),
+        });
+        if (!response.ok) throw new Error(`Subscription request failed (${response.status})`);
+    };
 
     button.addEventListener('click', async () => {
-        const permission = await Notification.requestPermission();
-        button.hidden = permission === 'granted';
-        button.textContent = permission === 'denied' ? 'Browser alerts blocked' : button.textContent;
+        try {
+            if (Notification.permission === 'denied') {
+                setStatus('Browser notifications are blocked. Enable them in your browser settings first.');
+                return;
+            }
+            const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+            if (permission !== 'granted') {
+                setStatus('Browser notifications were not enabled.');
+                return;
+            }
+            const existing = await registration.pushManager.getSubscription();
+            const subscription = existing || await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: base64ToUint8Array(root.dataset.vapidPublicKey || ''),
+            });
+            await persistSubscription(subscription);
+            button.hidden = true;
+            if (testButton) testButton.hidden = false;
+            setStatus('Browser notifications are enabled for this device.');
+        } catch (error) {
+            console.warn('Browser notification setup failed.', error);
+            setStatus('We could not enable browser notifications. Please try again.');
+        }
     });
 
-    if (Notification.permission !== 'granted') return;
-    const payloads = document.querySelector('[data-browser-notifications]');
-    if (!payloads) return;
+    if (Notification.permission === 'granted' && testButton) testButton.hidden = false;
+    testButton?.addEventListener('click', async () => {
+        try {
+            await registration.showNotification('FinACourt device test', {
+                body: 'Browser notifications are working on this device.',
+                icon: '/icons/app-logo.png',
+                badge: '/icons/app-logo.png',
+                data: { url: '/account/notifications' },
+                tag: 'finacourt-device-test',
+            });
+            setStatus('Test notification displayed on this device.');
+        } catch (error) {
+            console.warn('Browser notification test failed.', error);
+            setStatus('We could not display a test notification. Check your browser permission.');
+        }
+    });
 
-    for (const item of JSON.parse(payloads.textContent || '[]')) {
-        const key = `court-notification:${item.id}`;
-        if (localStorage.getItem(key)) continue;
-        await registration.showNotification(item.title, {
-            body: item.message,
-            icon: '/icons/app-logo.png',
-            badge: '/icons/app-logo.png',
-            data: { url: item.url },
-            tag: item.id,
+    root.querySelectorAll('[data-push-remove]').forEach((remove) => remove.addEventListener('click', async () => {
+        try {
+            const url = (root.dataset.unsubscribeTemplate || '').replace('__id__', remove.dataset.subscriptionId);
+            const response = await fetch(url, { method: 'DELETE', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf } });
+            if (!response.ok) throw new Error(`Unsubscribe request failed (${response.status})`);
+            remove.closest('li')?.remove();
+            setStatus('This device was removed.');
+        } catch (error) {
+            console.warn('Browser notification removal failed.', error);
+            setStatus('We could not remove this device. Please try again.');
+        }
+    }));
+}
+
+function bindPushLogout(registration) {
+    if (!registration?.pushManager) return;
+
+    document.querySelectorAll('form[action="/logout"]').forEach((form) => {
+        if (form.dataset.pushLogoutBound === 'true') return;
+        form.dataset.pushLogoutBound = 'true';
+        form.addEventListener('submit', async (event) => {
+            if (form.dataset.pushLogoutSubmitting === 'true') return;
+            event.preventDefault();
+            form.dataset.pushLogoutSubmitting = 'true';
+            try {
+                const subscription = await registration.pushManager.getSubscription();
+                const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                if (subscription?.endpoint) {
+                    await fetch('/account/notifications/push-subscriptions/current', {
+                        method: 'DELETE',
+                        credentials: 'same-origin',
+                        keepalive: true,
+                        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                        body: JSON.stringify({ endpoint: subscription.endpoint }),
+                    });
+                }
+            } catch (error) {
+                // Logging out must remain possible when the subscription cleanup
+                // request is offline or unavailable.
+                console.warn('Browser push cleanup during logout failed.', error);
+            } finally {
+                HTMLFormElement.prototype.submit.call(form);
+            }
         });
-        localStorage.setItem(key, 'shown');
-    }
+    });
 }
 
 window.addEventListener('online', updateNetworkStatus);
@@ -512,15 +717,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     bindInstallPrompt();
     bindDirectoryInfiniteScroll();
     bindPlayerExperience();
+    bindOpenPlayVenuePaymentWatchers();
     bindMobileCourtPickers();
     bindConsecutiveSlotPickers();
     bindLiveScheduleNavigation();
     bindPageSharing();
     bindCourtCarousels();
 
+    // Server-validated booking conflicts return the player to an editable
+    // review page. Move keyboard and screen-reader focus to the explanation
+    // instead of leaving it on the prior submit action.
+    document.querySelector('[data-testid="booking-conflict-feedback"], [data-testid="multi-court-conflict-feedback"]')?.focus();
+
     try {
         const registration = await navigator.serviceWorker.ready;
         await bindNotificationPermission(registration);
+        bindPushLogout(registration);
     } catch (error) {
         console.error('Service worker not ready:', error);
     }

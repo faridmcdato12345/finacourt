@@ -14,6 +14,7 @@ use App\Models\VenueClaimRequest;
 use App\Onboarding\OwnerVenueOnboarding;
 use App\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -54,7 +55,14 @@ class VenueClaimController extends Controller
     ): Response {
         $this->authorizeOwner($context);
         $invitation = $invitations->resolveUsable($invitationToken);
-        $workspaceAccess->begin($context->organization());
+        if ($invitation->isPlatformAssisted()
+            && strcasecmp((string) $invitation->recipient_email, (string) request()->user()->email) !== 0) {
+            abort(403, 'Sign in with the email address that received this platform-assisted handover link.');
+        }
+
+        if (! $invitation->isPlatformAssisted()) {
+            $workspaceAccess->begin($context->organization());
+        }
 
         return Inertia::render('Owner/VenueOnboarding/Show', [
             'onboarding' => $onboarding->data(
@@ -91,6 +99,33 @@ class VenueClaimController extends Controller
 
         return redirect()->route('owner.onboarding.venue')
             ->with('status', 'Ownership request submitted. Your account email is already verified, so no additional code is required. FinACourt will now complete an independent venue check.');
+    }
+
+    public function acceptPlatformAssisted(
+        Request $request,
+        string $invitationToken,
+        TenantContext $context,
+        VenueClaimInvitationService $invitations,
+    ): RedirectResponse {
+        $this->authorizeOwner($context);
+        $accepted = $invitations->acceptPlatformAssisted($invitationToken, $request->user());
+        $request->session()->put('tenant.organization_id', $accepted['organization']->getKey());
+
+        return redirect()->route('owner.onboarding.venue')
+            ->with('status', 'Venue handover accepted. Review the prepared private setup before using owner tools.');
+    }
+
+    public function confirmPlatformAssistedHandover(
+        Request $request,
+        \App\Models\VenueClaimInvitation $invitation,
+        TenantContext $context,
+        VenueClaimInvitationService $invitations,
+    ): RedirectResponse {
+        $this->authorizeOwner($context);
+        $invitations->confirmPlatformAssistedHandover($invitation, $request->user(), $context->organization());
+
+        return redirect()->route('owner.onboarding.venue')
+            ->with('status', 'Prepared venue setup confirmed. Add or review courts, connect your payout details, then request publication when ready.');
     }
 
     public function cancel(

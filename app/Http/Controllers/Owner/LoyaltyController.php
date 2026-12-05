@@ -37,6 +37,10 @@ class LoyaltyController extends Controller
                 'stamps_required' => $selectedVenue->loyalty_stamps_required,
                 'discount_percent' => $selectedVenue->loyalty_discount_percent,
                 'discount_cap' => $selectedVenue->loyalty_discount_cap,
+                'open_play_active' => $selectedVenue->open_play_loyalty_active,
+                'open_play_stamps_required' => $selectedVenue->open_play_loyalty_stamps_required,
+                'open_play_discount_percent' => $selectedVenue->open_play_loyalty_discount_percent,
+                'open_play_discount_cap' => $selectedVenue->open_play_loyalty_discount_cap,
                 'insights' => $insights->forVenue($selectedVenue),
             ] : null,
         ]);

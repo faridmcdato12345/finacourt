@@ -582,6 +582,12 @@ class PaymentFlowTest extends TestCase
             ->assertJsonPath('result', 'processed');
         $this->assertSame(PaymentStatus::Failed, $payment->refresh()->status);
         $this->assertSame(BookingStatus::Cancelled, $booking->refresh()->status);
+        $this->assertDatabaseHas('notification_deliveries', [
+            'recipient_user_id' => $playerA->getKey(),
+            'booking_id' => $booking->getKey(),
+            'event_type' => 'payment.failed',
+            'channel' => 'in_app',
+        ]);
 
         config()->set('payments.default', 'manual');
         $playerB = User::factory()->create();

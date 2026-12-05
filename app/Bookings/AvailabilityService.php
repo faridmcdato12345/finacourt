@@ -2,9 +2,12 @@
 
 namespace App\Bookings;
 
+use App\Enums\BookingStatus;
+use App\Enums\OpenPlayParticipantStatus;
 use App\Models\Booking;
 use App\Models\CourtAvailabilityBlock;
 use App\Models\CourtResource;
+use App\Models\OpenPlay;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use DateTimeZone;
@@ -92,9 +95,11 @@ class AvailabilityService
         CarbonInterface $startAt,
         CarbonInterface $endAt,
         ?CarbonInterface $at = null,
+        ?int $ignoreOpenPlayId = null,
     ): bool {
         return $this->hasBookingConflict($resourceId, $startAt, $endAt, $at)
-            || $this->hasAvailabilityBlockConflict($resourceId, $startAt, $endAt);
+            || $this->hasAvailabilityBlockConflict($resourceId, $startAt, $endAt)
+            || $this->hasOpenPlayConflict($resourceId, $startAt, $endAt, $ignoreOpenPlayId);
     }
 
     public function hasBookingConflict(
@@ -120,6 +125,25 @@ class AvailabilityService
             ->where('resource_id', $resourceId)
             ->active()
             ->overlapping($startAt, $endAt)
+            ->exists();
+    }
+
+    public function hasOpenPlayConflict(
+        int $resourceId,
+        CarbonInterface $startAt,
+        CarbonInterface $endAt,
+        ?int $ignoreId = null,
+    ): bool {
+        return OpenPlay::query()
+            ->where(function ($query) use ($resourceId): void {
+                $query->whereHas('resources', fn ($resources) => $resources->where('resources.id', $resourceId))
+                    // Keeps direct model-created legacy sessions safe during the
+                    // transition; migrated and newly-created sessions use the pivot.
+                    ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('resources')->where('resource_id', $resourceId));
+            })
+            ->blocking($ignoreId)
+            ->where('starts_at', '<', $endAt)
+            ->where('ends_at', '>', $startAt)
             ->exists();
     }
 
@@ -160,12 +184,29 @@ class AvailabilityService
             ->blocking()
             ->where('start_at', '<', $queryEnd->utc())
             ->where('end_at', '>', $day->utc())
-            ->get(['start_at', 'end_at']);
+            ->get(['id', 'reference', 'status', 'start_at', 'end_at']);
         $courtBlocks = CourtAvailabilityBlock::query()
             ->where('resource_id', $resource->getKey())
             ->active()
             ->overlapping($day->utc(), $queryEnd->utc())
             ->get(['starts_at', 'ends_at']);
+        $openPlays = OpenPlay::query()
+            ->where(function ($query) use ($resource): void {
+                $query->whereHas('resources', fn ($resources) => $resources->where('resources.id', $resource->getKey()))
+                    ->orWhere(fn ($legacy) => $legacy->whereDoesntHave('resources')->where('resource_id', $resource->getKey()));
+            })
+            ->blocking()
+            ->where('starts_at', '<', $queryEnd->utc())
+            ->where('ends_at', '>', $day->utc())
+            // The availability grid is also a discovery surface. Count committed
+            // players in the same query so each Open Play block can show an
+            // accurate attendee count without making a query for every slot.
+            ->withCount(['participants as joined_count' => fn ($query) => $query->whereIn('status', [
+                OpenPlayParticipantStatus::Confirmed,
+                OpenPlayParticipantStatus::CheckedIn,
+                OpenPlayParticipantStatus::NoShow,
+            ])])
+            ->get(['id', 'reference', 'title', 'starts_at', 'ends_at', 'price_per_player', 'capacity']);
 
         $slots = collect();
         $now = CarbonImmutable::now($timezone);
@@ -198,13 +239,22 @@ class AvailabilityService
                         durationMinutes: $durationMinutes,
                     );
                     $price = $this->prices->quote($resource, $durationMinutes, window: $window);
-                    $available = $cursor->greaterThan($now) && ! $blockers->contains(
+                    $openPlay = $openPlays->first(
+                        fn (OpenPlay $session) => $session->starts_at->lessThan($end->utc())
+                            && $session->ends_at->greaterThan($cursor->utc()),
+                    );
+                    $booking = $blockers->first(
                         fn (Booking $booking) => $booking->start_at->lessThan($end->utc())
                             && $booking->end_at->greaterThan($cursor->utc()),
-                    ) && ! $courtBlocks->contains(
+                    );
+                    $courtBlock = $courtBlocks->first(
                         fn (CourtAvailabilityBlock $block) => $block->starts_at->lessThan($end->utc())
                             && ($block->ends_at === null || $block->ends_at->greaterThan($cursor->utc())),
                     );
+                    $available = $cursor->greaterThan($now)
+                        && $openPlay === null
+                        && $booking === null
+                        && $courtBlock === null;
 
                     $slots->put($key, [
                         'booking_date' => $cursor->toDateString(),
@@ -231,6 +281,24 @@ class AvailabilityService
                         'unit_price' => $price['unit_price'],
                         'total_amount' => $price['total_amount'],
                         'has_time_based_price' => $price['pricing_rule_snapshot'] !== null,
+                        // Public schedules must not expose customer or payment details.
+                        // This small marker only lets the interface distinguish an
+                        // existing reservation from a closure or a past time, and
+                        // combine adjacent increments belonging to one booking.
+                        'booking' => $booking === null ? null : [
+                            'reference' => $booking->reference ?: 'booking-'.$booking->getKey(),
+                            'label' => $booking->status === BookingStatus::Confirmed
+                                ? 'Booked'
+                                : 'Temporarily held',
+                        ],
+                        'open_play' => $openPlay === null ? null : [
+                            'reference' => $openPlay->reference,
+                            'title' => $openPlay->title,
+                            'url' => route('marketplace.open-plays.show', $openPlay->reference),
+                            'price_per_player' => $openPlay->price_per_player,
+                            'joined_count' => $openPlay->joined_count,
+                            'capacity' => $openPlay->capacity,
+                        ],
                     ]);
                     $cursor = $cursor->addMinutes($increment);
                 }

@@ -5,12 +5,28 @@ namespace App\Directory;
 use App\Enums\DirectoryClaimStatus;
 use App\Enums\VenueApplicationStatus;
 use App\Models\Organization;
+use App\Models\VenueClaimInvitation;
 
 class OwnerClaimWorkspaceAccess
 {
     /** @return array{restricted: bool, state: string|null, message: string|null} */
     public function status(Organization $organization): array
     {
+        $awaitingHandover = VenueClaimInvitation::query()
+            ->where('mode', 'platform_assisted')
+            ->where('accepted_organization_id', $organization->getKey())
+            ->whereNotNull('accepted_at')
+            ->whereNull('handover_confirmed_at')
+            ->exists();
+
+        if ($awaitingHandover) {
+            return [
+                'restricted' => true,
+                'state' => 'handover_review',
+                'message' => 'Review and confirm the platform-prepared venue handover before owner tools unlock.',
+            ];
+        }
+
         if (! $organization->requires_venue_claim_approval) {
             return [
                 'restricted' => false,

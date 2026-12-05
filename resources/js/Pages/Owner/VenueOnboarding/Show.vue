@@ -20,8 +20,20 @@ const form = useForm({
     venue_confirmation: false,
 });
 
+const assistedHandoverForm = useForm({
+    handover_confirmation: false,
+});
+
 function submitInvitation() {
     form.post(props.onboarding.invitation.submit_url);
+}
+
+function acceptPlatformAssisted() {
+    assistedHandoverForm.post(props.onboarding.invitation.accept_platform_assisted_url);
+}
+
+function confirmPlatformAssisted() {
+    assistedHandoverForm.post(props.onboarding.handover.confirm_url);
 }
 </script>
 
@@ -119,6 +131,54 @@ function submitInvitation() {
                             </button>
                         </form>
                     </template>
+
+                    <template v-else-if="onboarding.stage === 'accept_platform_assisted' && onboarding.invitation">
+                        <section class="app-card overflow-hidden" aria-labelledby="platform-assisted-heading">
+                            <div class="border-b border-court-100 bg-court-50 px-6 py-5">
+                                <p class="eyebrow">Platform-assisted handover</p>
+                                <h2 id="platform-assisted-heading" class="mt-2 text-2xl font-semibold">Your private venue workspace is ready</h2>
+                                <p class="mt-2 text-sm leading-6 text-slate-600">FinACourt has already verified you as the intended owner or manager for this venue. Accepting gives your verified account primary administrator access; it does not make the venue public.</p>
+                            </div>
+                            <div class="p-6">
+                                <h3 class="text-xl font-semibold">{{ onboarding.invitation.listing.name }}</h3>
+                                <p class="mt-2 text-sm text-slate-600">{{ onboarding.invitation.listing.address }}</p>
+                                <p class="mt-1 text-sm text-slate-500">{{ onboarding.invitation.listing.city }}, {{ onboarding.invitation.listing.province }}</p>
+                                <div class="mt-4 flex flex-wrap gap-2">
+                                    <span v-for="sport in onboarding.invitation.listing.sports" :key="sport" class="rounded-full bg-court-50 px-3 py-1 text-xs font-medium text-court-800">{{ sport }}</span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <form class="app-card mt-5 space-y-5 p-6 sm:p-8" @submit.prevent="acceptPlatformAssisted">
+                            <div>
+                                <p class="eyebrow">Accept handover</p>
+                                <h2 class="mt-2 text-xl font-semibold">Take over this venue workspace</h2>
+                                <p class="mt-2 text-sm leading-6 text-slate-500">Your account email has already been matched to this link. The prepared venue profile and opening hours will be available for review next; you will then finish courts, prices, promotions, loyalty, and staff. Payout and payment-provider credentials are never transferred through this handover.</p>
+                            </div>
+                            <div v-if="assistedHandoverForm.errors.email || assistedHandoverForm.errors.listing" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{{ assistedHandoverForm.errors.email || assistedHandoverForm.errors.listing }}</div>
+                            <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-sm leading-6 text-slate-700">
+                                <input v-model="assistedHandoverForm.handover_confirmation" required type="checkbox" class="mt-1 size-4 shrink-0 accent-court-700">
+                                <span>I am authorized to manage this venue and understand that it will remain private until I review setup and FinACourt completes the final marketplace review.</span>
+                            </label>
+                            <button :disabled="assistedHandoverForm.processing || !assistedHandoverForm.handover_confirmation" class="w-full rounded-xl bg-court-700 px-5 py-3.5 text-sm font-semibold text-white disabled:opacity-50">
+                                {{ assistedHandoverForm.processing ? 'Accepting handover…' : 'Accept venue handover' }}
+                            </button>
+                            <p class="text-xs text-slate-500">This one-time invitation expires {{ onboarding.invitation.expires_at }}.</p>
+                        </form>
+                    </template>
+
+                    <section v-else-if="onboarding.stage === 'handover_review' && onboarding.handover" class="app-card p-6 sm:p-8">
+                        <span class="inline-flex rounded-full bg-court-50 px-3 py-1 text-xs font-semibold text-court-800">Private handover accepted</span>
+                        <h2 class="mt-4 text-2xl font-semibold">Review the prepared venue setup</h2>
+                        <p class="mt-3 text-sm leading-6 text-slate-600">You now control <strong>{{ onboarding.handover.listing_name || onboarding.venue?.name }}</strong>. The platform-prepared venue profile and opening hours are ready to review. Before owner tools unlock, confirm that you will finish courts, prices, promotions, loyalty settings, and staff. Your payout account is intentionally not included and must be connected by you.</p>
+                        <dl class="mt-6 grid gap-3 rounded-2xl bg-slate-50 p-5 text-sm sm:grid-cols-2">
+                            <div><dt class="text-slate-500">Venue visibility</dt><dd class="mt-1 font-semibold">Private until final marketplace review</dd></div>
+                            <div><dt class="text-slate-500">Payout credentials</dt><dd class="mt-1 font-semibold">Owner connection required</dd></div>
+                        </dl>
+                        <form class="mt-6" @submit.prevent="confirmPlatformAssisted">
+                            <button :disabled="assistedHandoverForm.processing" class="rounded-xl bg-court-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{{ assistedHandoverForm.processing ? 'Confirming…' : 'I understand — unlock owner setup' }}</button>
+                        </form>
+                    </section>
 
                     <section v-else-if="onboarding.stage === 'ownership_review'" class="app-card p-6 sm:p-8">
                         <span class="inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900">Independent check in progress</span>

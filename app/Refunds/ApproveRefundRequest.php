@@ -6,6 +6,8 @@ use App\Enums\PaymentStatus;
 use App\Enums\RefundRequestStatus;
 use App\Models\Booking;
 use App\Models\CourtResource;
+use App\Models\OpenPlay;
+use App\Models\OpenPlayParticipant;
 use App\Models\Payment;
 use App\Models\RefundRequest;
 use App\Models\User;
@@ -95,6 +97,10 @@ class ApproveRefundRequest
         User $actor,
         ?string $note,
     ): array {
+        if (RefundRequest::query()->whereKey($refundRequestId)->value('open_play_participant_id') !== null) {
+            return $this->prepareOpenPlaySeat($refundRequestId, $organizationId, $actor, $note);
+        }
+
         return DB::transaction(function () use ($refundRequestId, $organizationId, $actor, $note): array {
             $initial = RefundRequest::query()
                 ->whereKey($refundRequestId)
@@ -134,6 +140,65 @@ class ApproveRefundRequest
             if ($this->cents($refundRequest->amount) !== $this->cents($payment->amount)) {
                 throw ValidationException::withMessages([
                     'refund' => 'The refund amount no longer matches the original payment.',
+                ]);
+            }
+
+            $refundRequest->update([
+                'status' => RefundRequestStatus::Processing,
+                'reviewed_by_user_id' => $actor->getKey(),
+                'reviewed_at' => now(),
+                'reviewer_note' => $note,
+                'submitted_at' => now(),
+                'attempts' => $refundRequest->attempts + 1,
+                'requires_review' => false,
+                'failure_code' => null,
+                'failure_message' => null,
+                'failed_at' => null,
+            ]);
+
+            return ['refundRequest' => $refundRequest->refresh(), 'shouldSubmit' => true];
+        }, 5);
+    }
+
+    /** @return array{refundRequest: RefundRequest, shouldSubmit: bool} */
+    private function prepareOpenPlaySeat(
+        int $refundRequestId,
+        int $organizationId,
+        User $actor,
+        ?string $note,
+    ): array {
+        return DB::transaction(function () use ($refundRequestId, $organizationId, $actor, $note): array {
+            $initial = RefundRequest::query()
+                ->whereKey($refundRequestId)
+                ->where('organization_id', $organizationId)
+                ->firstOrFail();
+            $seat = OpenPlayParticipant::query()->whereKey($initial->open_play_participant_id)->lockForUpdate()->firstOrFail();
+            OpenPlay::query()->whereKey($seat->open_play_id)->lockForUpdate()->firstOrFail();
+            $payment = Payment::query()->whereKey($initial->payment_id)->lockForUpdate()->firstOrFail();
+            $refundRequest = RefundRequest::query()->whereKey($refundRequestId)->lockForUpdate()->firstOrFail();
+
+            if (in_array($refundRequest->status, [RefundRequestStatus::Processing, RefundRequestStatus::Refunded], true)) {
+                return ['refundRequest' => $refundRequest, 'shouldSubmit' => false];
+            }
+            if (
+                $refundRequest->status === RefundRequestStatus::Rejected
+                || ($refundRequest->status === RefundRequestStatus::Failed && $refundRequest->requires_review)
+            ) {
+                throw ValidationException::withMessages([
+                    'refund' => $refundRequest->requires_review
+                        ? 'This seat refund requires platform reconciliation before another attempt.'
+                        : 'A declined seat refund cannot be submitted.',
+                ]);
+            }
+            if ($payment->status !== PaymentStatus::Paid) {
+                throw ValidationException::withMessages([
+                    'refund' => 'Only a paid online Open Play payment can be refunded.',
+                ]);
+            }
+            if (($this->cents((string) $refundRequest->amount) ?? 0) <= 0
+                || ($this->cents((string) $refundRequest->amount) ?? 0) > ($this->cents((string) $payment->amount) ?? 0)) {
+                throw ValidationException::withMessages([
+                    'refund' => 'The seat refund amount no longer matches the original group payment.',
                 ]);
             }
 

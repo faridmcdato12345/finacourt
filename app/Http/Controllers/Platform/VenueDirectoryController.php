@@ -162,6 +162,10 @@ class VenueDirectoryController extends Controller
                 'active_claim_invitation' => $activeInvitation ? [
                     'id' => $activeInvitation->getKey(),
                     'expires_at' => $activeInvitation->expires_at->format('M j, Y H:i'),
+                    'mode' => $activeInvitation->mode,
+                    'recipient_email_hint' => $activeInvitation->isPlatformAssisted()
+                        ? $this->emailHint((string) $activeInvitation->recipient_email)
+                        : null,
                 ] : null,
                 'claimed_venue' => $directoryListing->claimedVenue ? [
                     'id' => $directoryListing->claimedVenue->getKey(),
@@ -229,20 +233,47 @@ class VenueDirectoryController extends Controller
         VenueDirectoryListing $directoryListing,
         VenueClaimInvitationService $invitations,
     ): JsonResponse {
-        $issued = $invitations->issue($directoryListing, $request->user());
+        $assisted = $request->boolean('platform_assisted');
+        $validated = $request->validate([
+            'platform_assisted' => ['sometimes', 'boolean'],
+            'recipient_email' => [
+                Rule::requiredIf($assisted),
+                'nullable',
+                'email:filter',
+                'max:255',
+            ],
+            'platform_verification_confirmed' => [
+                $assisted ? 'accepted' : 'nullable',
+            ],
+        ]);
+
+        $issued = $assisted
+            ? $invitations->issuePlatformAssisted($directoryListing, $request->user(), $validated['recipient_email'])
+            : $invitations->issue($directoryListing, $request->user());
         $invitation = $issued['invitation'];
 
         return response()->json([
-            'status' => 'Private owner link created. Copy it now and send it only to the venue owner through a contact you trust.',
+            'status' => $assisted
+                ? 'Platform-assisted handover link created. Copy it now and send it only to the verified recipient.'
+                : 'Private owner link created. Copy it now and send it only to the venue owner through a contact you trust.',
             'invitation' => [
                 'id' => $invitation->getKey(),
                 'expires_at' => $invitation->expires_at->format('M j, Y H:i'),
+                'mode' => $invitation->mode,
+                'recipient_email_hint' => $assisted ? $this->emailHint((string) $validated['recipient_email']) : null,
             ],
             'claim_invitation' => [
                 'url' => route('owner.directory-claims.invitations.create', $issued['token']),
                 'expires_at' => $invitation->expires_at->format('M j, Y H:i'),
             ],
         ]);
+    }
+
+    private function emailHint(string $email): string
+    {
+        [$local, $domain] = array_pad(explode('@', strtolower(trim($email)), 2), 2, '');
+
+        return substr($local, 0, 1).str_repeat('*', max(1, strlen($local) - 1)).'@'.$domain;
     }
 
     public function revokeClaimInvitation(

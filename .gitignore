@@ -35,6 +35,13 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /docs/*
+!/docs/booking-concurrency-test-report.md
+!/docs/booking-concurrency-ux-report.md
+!/docs/notification-manual-testing.md
+!/docs/notification-staging-deployment.md
+!/docs/notification-test-report.md
 !/docs/integrations/
 /docs/integrations/*
 !/docs/integrations/google-business-profile.md
+/playwright-report/
+/test-results/

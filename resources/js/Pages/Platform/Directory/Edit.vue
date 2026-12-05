@@ -9,6 +9,8 @@ const issuingInvitation = ref(false);
 const invitationError = ref('');
 const issuedInvitation = ref(null);
 const activeInvitation = ref(props.listing.active_claim_invitation);
+const assistedRecipientEmail = ref('');
+const assistedVerificationConfirmed = ref(false);
 function action(name) {
     let payload = {};
     if (name === 'verify') { const verification_notes = window.prompt('What did you check, and where did you check it?'); if (!verification_notes) return; payload = { verification_notes }; }
@@ -24,8 +26,12 @@ function claimedVenueAction(name) {
     const payload = name === 'verify-claimed-venue' ? { verification_notes: value } : { reason: value };
     router.post(`/platform/directory/${props.listing.slug}/${name}`, payload, { preserveScroll: true });
 }
-async function issueClaimInvitation() {
+async function issueClaimInvitation(platformAssisted = false) {
     if (!window.confirm('Create a new private link? Any earlier unused link for this venue will stop working.')) return;
+    if (platformAssisted && (!assistedRecipientEmail.value || !assistedVerificationConfirmed.value)) {
+        invitationError.value = 'Enter the verified recipient email and confirm that you personally checked the recipient before creating this handover link.';
+        return;
+    }
     copied.value = false;
     invitationError.value = '';
     issuingInvitation.value = true;
@@ -39,7 +45,11 @@ async function issueClaimInvitation() {
                 'Content-Type': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '',
             },
-            body: '{}',
+            body: JSON.stringify(platformAssisted ? {
+                platform_assisted: true,
+                recipient_email: assistedRecipientEmail.value,
+                platform_verification_confirmed: assistedVerificationConfirmed.value,
+            } : {}),
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.message || Object.values(payload.errors || {})[0]?.[0] || 'The private link could not be created.');
@@ -75,20 +85,32 @@ async function copyInvitation() {
     <div class="mt-2 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div class="max-w-2xl">
             <h2 class="text-xl font-semibold">Send a private link to the venue owner</h2>
-            <p class="mt-2 text-sm leading-6 text-slate-600">First contact the real owner using a venue email, official phone number, or Messenger account you have checked. Then create one private link and send it yourself. The secret is already inside the link.</p>
-            <p class="mt-3 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">The link only lets someone ask for access. FinACourt must still confirm ownership independently and wait through the safety period before adding the venue to an account.</p>
+            <p class="mt-2 text-sm leading-6 text-slate-600">Use a standard private link when the recipient still needs independent ownership verification. Use the platform-assisted handover only after you personally verify the real owner or authorized manager through a trusted contact.</p>
+            <p class="mt-3 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">A platform-assisted handover skips proof collection and the claim safety hold, but remains private until the recipient reviews setup and FinACourt completes final marketplace review.</p>
         </div>
         <div class="flex shrink-0 flex-wrap gap-2">
-            <button v-if="listing.is_claimable" type="button" :disabled="issuingInvitation" class="rounded-xl bg-court-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60" @click="issueClaimInvitation">{{ issuingInvitation ? 'Creating link…' : (activeInvitation ? 'Replace private link' : 'Create private link') }}</button>
+            <button v-if="listing.is_claimable" type="button" :disabled="issuingInvitation" class="rounded-xl border border-court-300 px-4 py-2.5 text-sm font-semibold text-court-800 disabled:cursor-wait disabled:opacity-60" @click="issueClaimInvitation()">{{ issuingInvitation ? 'Creating link…' : 'Create standard link' }}</button>
             <button v-if="activeInvitation" type="button" class="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700" @click="revokeClaimInvitation">Stop current link</button>
         </div>
     </div>
+    <div v-if="listing.is_claimable" class="mt-5 rounded-2xl border border-court-200 bg-court-50 p-5">
+        <p class="text-sm font-semibold text-court-950">Platform-assisted venue handover</p>
+        <p class="mt-1 text-sm leading-6 text-court-800">Bind the single-use handover link to the exact verified email of the owner or authorized manager. You must personally deliver the link.</p>
+        <label class="mt-4 block text-sm font-semibold text-court-900">Verified recipient email
+            <input v-model="assistedRecipientEmail" type="email" maxlength="255" class="mt-2 w-full rounded-xl border border-court-200 bg-white px-3 py-2.5 font-normal text-slate-900" placeholder="owner@example.com">
+        </label>
+        <label class="mt-4 flex items-start gap-3 text-sm leading-6 text-court-900">
+            <input v-model="assistedVerificationConfirmed" type="checkbox" class="mt-1 size-4 accent-court-700">
+            <span>I personally verified this person as the real owner or authorized manager and will send the generated link only through a trusted contact.</span>
+        </label>
+        <button type="button" :disabled="issuingInvitation" class="mt-4 rounded-xl bg-court-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60" @click="issueClaimInvitation(true)">{{ issuingInvitation ? 'Preparing handover…' : 'Create assisted handover link' }}</button>
+    </div>
     <p v-if="!listing.is_claimable" class="mt-4 text-sm text-slate-500">Check and publish this venue before creating an owner link.</p>
-    <p v-else-if="activeInvitation && !issuedInvitation" class="mt-4 text-sm text-slate-500">A private link is active until {{ activeInvitation.expires_at }}. Its secret cannot be shown again; replace it if you no longer have the original.</p>
+    <p v-else-if="activeInvitation && !issuedInvitation" class="mt-4 text-sm text-slate-500">A {{ activeInvitation.mode === 'platform_assisted' ? 'platform-assisted handover' : 'private' }} link is active until {{ activeInvitation.expires_at }}<template v-if="activeInvitation.recipient_email_hint"> for {{ activeInvitation.recipient_email_hint }}</template>. Its secret cannot be shown again; replace it if you no longer have the original.</p>
     <p v-if="invitationError" class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{{ invitationError }}</p>
     <div v-if="issuedInvitation" class="mt-5 rounded-2xl border border-court-200 bg-court-50 p-4">
         <p class="font-semibold text-court-950">Copy this link now</p>
-        <p class="mt-1 text-sm text-court-800">It expires {{ issuedInvitation.expires_at }} and will not be shown again after you leave or refresh this page.</p>
+        <p class="mt-1 text-sm text-court-800">It expires {{ issuedInvitation.expires_at }} and will not be shown again after you leave or refresh this page. Send it yourself only to the intended recipient.</p>
         <div class="mt-3 flex flex-col gap-2 sm:flex-row">
             <input :value="issuedInvitation.url" readonly class="min-w-0 flex-1 rounded-xl border border-court-200 bg-white px-3 py-2.5 text-sm" aria-label="Private venue owner link">
             <button type="button" class="rounded-xl bg-court-800 px-4 py-2.5 text-sm font-semibold text-white" @click="copyInvitation">{{ copied ? 'Copied' : 'Copy link' }}</button>

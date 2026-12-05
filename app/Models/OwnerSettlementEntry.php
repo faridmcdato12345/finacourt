@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'organization_id', 'payment_id', 'booking_id', 'owner_payout_id', 'type',
+    'organization_id', 'payment_id', 'booking_id', 'open_play_participant_id', 'owner_payout_id', 'type',
     'amount', 'currency', 'source_key', 'description', 'occurred_at',
     'available_at', 'metadata', 'created_by_user_id',
 ])]
@@ -30,6 +30,12 @@ class OwnerSettlementEntry extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    /** @return BelongsTo<OpenPlayParticipant, $this> */
+    public function openPlayParticipant(): BelongsTo
+    {
+        return $this->belongsTo(OpenPlayParticipant::class);
     }
 
     /** @return BelongsTo<OwnerPayout, $this> */

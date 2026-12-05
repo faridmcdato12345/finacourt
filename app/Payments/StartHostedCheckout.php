@@ -5,6 +5,7 @@ namespace App\Payments;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
+use App\Models\OpenPlayParticipant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
@@ -75,6 +76,43 @@ class StartHostedCheckout
             throw ValidationException::withMessages([
                 'payment' => 'The provider returned a conflicting checkout reference.',
             ]);
+        }
+
+        return $checkout;
+    }
+
+    public function handleOpenPlay(string $reference, User $player): HostedCheckout
+    {
+        $participant = OpenPlayParticipant::query()
+            ->where('user_id', $player->getKey())
+            ->whereNull('group_root_participant_id')
+            ->whereHas('openPlay', fn ($query) => $query->where('reference', $reference))
+            ->with(['openPlay', 'guestSeats'])
+            ->firstOrFail();
+        $payment = $participant->payments()->latest('id')->firstOrFail();
+
+        if (! $participant->hasActiveHold() || $payment->status !== PaymentStatus::Pending) {
+            throw ValidationException::withMessages([
+                'payment' => 'Checkout requires an active Open Play hold and pending payment.',
+            ]);
+        }
+
+        $expectedCentavos = (int) round(((float) $participant->unit_total * $participant->group_size) * 100);
+        if ((int) round((float) $payment->amount * 100) !== $expectedCentavos) {
+            throw ValidationException::withMessages(['payment' => 'The grouped Open Play checkout total no longer matches its seat snapshot.']);
+        }
+
+        $provider = $this->providers->find($payment->provider);
+        if (! $provider || ! $provider->supportsHostedCheckout()) {
+            throw ValidationException::withMessages(['payment' => 'Online checkout is not configured for this Open Play.']);
+        }
+
+        $checkout = $provider->createHostedCheckout($payment);
+        if ($payment->provider_reference === null) {
+            $payment->forceFill(['provider_reference' => $checkout->providerReference])->save();
+        }
+        if ($payment->provider_reference !== $checkout->providerReference) {
+            throw ValidationException::withMessages(['payment' => 'The provider returned a conflicting checkout reference.']);
         }
 
         return $checkout;

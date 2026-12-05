@@ -5,6 +5,8 @@ use App\Enums\MembershipRole;
 use App\Http\Controllers\AccountPasswordResetController;
 use App\Http\Controllers\AccountSettingsController;
 use App\Http\Controllers\InteractiveDemoController;
+use App\Http\Controllers\NotificationCenterController;
+use App\Http\Controllers\NotificationSettingsController;
 use App\Http\Middleware\RestrictInteractiveDemoPlayer;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\Marketplace\SalesPartnerQrController;
 use App\Http\Controllers\Marketplace\SalesPartnerReferralController;
 use App\Http\Controllers\Marketplace\SitemapController;
 use App\Http\Controllers\Marketplace\VenueController as MarketplaceVenueController;
+use App\Http\Controllers\Marketplace\OpenPlayController as MarketplaceOpenPlayController;
 use App\Http\Controllers\Marketplace\VenueDirectoryController as MarketplaceVenueDirectoryController;
 use App\Http\Controllers\Marketplace\VenueDirectoryReportController;
 use App\Http\Controllers\Marketplace\VenueDiscoveryClickController;
@@ -41,6 +44,7 @@ use App\Http\Controllers\Owner\GrowthRecommendationController as OwnerGrowthReco
 use App\Http\Controllers\Owner\GrowthRecommendationStateController as OwnerGrowthRecommendationStateController;
 use App\Http\Controllers\Owner\LoyaltyController as OwnerLoyaltyController;
 use App\Http\Controllers\Owner\OperatingHoursController;
+use App\Http\Controllers\Owner\OpenPlayController as OwnerOpenPlayController;
 use App\Http\Controllers\Owner\OrganizationContextController;
 use App\Http\Controllers\Owner\PaymentController;
 use App\Http\Controllers\Owner\PayoutProfileController as OwnerPayoutProfileController;
@@ -84,6 +88,7 @@ use App\Http\Controllers\Player\Auth\AuthenticatedSessionController as PlayerAut
 use App\Http\Controllers\Player\Auth\PasswordlessLoginController;
 use App\Http\Controllers\Player\Auth\RegisteredUserController as PlayerRegisteredUserController;
 use App\Http\Controllers\Player\BookingController as PlayerBookingController;
+use App\Http\Controllers\Player\OpenPlayController as PlayerOpenPlayController;
 use App\Http\Controllers\Player\MarketingPreferenceController as PlayerMarketingPreferenceController;
 use App\Http\Controllers\Player\NotificationController as PlayerNotificationController;
 use App\Http\Controllers\Player\ReactivationClickController;
@@ -110,6 +115,8 @@ Route::middleware([RestrictInteractiveDemoPlayer::class, 'throttle:marketplace']
         ->name('marketplace.terms');
     Route::get('/courts', [DiscoveryController::class, 'index'])->name('marketplace.courts.index');
     Route::get('/deals', DealsController::class)->name('marketplace.deals');
+    Route::get('/open-play', [MarketplaceOpenPlayController::class, 'index'])->name('marketplace.open-plays.index');
+    Route::get('/open-play/{reference}', [MarketplaceOpenPlayController::class, 'show'])->name('marketplace.open-plays.show');
     Route::get('/directory', [MarketplaceVenueDirectoryController::class, 'index'])
         ->name('marketplace.directory.index');
     Route::get('/directory/{listingSlug}', [MarketplaceVenueDirectoryController::class, 'show'])
@@ -297,6 +304,17 @@ Route::prefix('player')->name('player.')->middleware(['auth', 'throttle:authenti
         ->middleware('throttle:3,60')
         ->name('account.password-link.store');
     Route::get('/bookings', [PlayerBookingController::class, 'index'])->name('bookings.index');
+    Route::get('/open-plays', [PlayerOpenPlayController::class, 'index'])->name('open-plays.index');
+    Route::get('/open-plays/{reference}', [PlayerOpenPlayController::class, 'show'])->name('open-plays.show');
+    Route::get('/open-plays/{reference}/live-state', [PlayerOpenPlayController::class, 'liveState'])->name('open-plays.live-state');
+    Route::post('/open-plays/{reference}/join', [PlayerOpenPlayController::class, 'join'])
+        ->middleware('throttle:player-booking')->name('open-plays.join');
+    Route::post('/open-plays/{reference}/checkout', [PlayerOpenPlayController::class, 'checkout'])
+        ->middleware('throttle:player-booking')->name('open-plays.checkout');
+    Route::get('/open-plays/{reference}/payment/return', [PlayerOpenPlayController::class, 'paymentReturn'])
+        ->middleware('throttle:player-booking')->name('open-plays.payment.return');
+    Route::patch('/open-plays/{reference}/cancel', [PlayerOpenPlayController::class, 'cancel'])
+        ->middleware('throttle:player-booking')->name('open-plays.cancel');
     Route::get('/bookings/{reference}', [PlayerBookingController::class, 'show'])
         ->name('bookings.show');
     Route::post('/bookings/{reference}/confirm', [PlayerBookingController::class, 'confirm'])
@@ -327,6 +345,22 @@ Route::prefix('player')->name('player.')->middleware(['auth', 'throttle:authenti
         ->name('reactivation.click');
 });
 
+Route::prefix('account/notifications')->name('notifications.')->middleware(['auth', 'throttle:authenticated'])->group(function () {
+    Route::get('/', [NotificationSettingsController::class, 'edit'])->name('settings.edit');
+    Route::put('/', [NotificationSettingsController::class, 'update'])->middleware('throttle:6,1')->name('settings.update');
+    Route::post('/push-subscriptions', [NotificationSettingsController::class, 'storeSubscription'])->middleware('throttle:20,1')->name('push.store');
+    Route::delete('/push-subscriptions/current', [NotificationSettingsController::class, 'destroyCurrentBrowserSubscription'])->middleware('throttle:20,1')->name('push.destroy-current');
+    Route::delete('/push-subscriptions/{pushSubscription}', [NotificationSettingsController::class, 'destroySubscription'])->middleware('throttle:20,1')->name('push.destroy');
+});
+
+Route::middleware(['auth', 'throttle:authenticated'])->prefix('notifications')->name('notifications.')->group(function () {
+    Route::get('/', [NotificationCenterController::class, 'index'])->name('index');
+    Route::get('/summary', [NotificationCenterController::class, 'summary'])->name('summary');
+    Route::patch('/read-all', [NotificationCenterController::class, 'readAll'])->name('read-all');
+    Route::patch('/{notification}/read', [NotificationCenterController::class, 'read'])->name('read');
+    Route::get('/{notification}/open', [NotificationCenterController::class, 'open'])->name('open');
+});
+
 Route::post('/venues/{venueSlug}/holds', [PlayerBookingController::class, 'store'])
     ->middleware(['auth', 'throttle:player-booking'])
     ->name('player.bookings.store');
@@ -350,6 +384,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->middleware('throttle:google-business-profile')
         ->name('google-business-profile.callback');
     Route::get('/dashboard', OwnerDashboardController::class)->name('dashboard');
+    Route::get('/notifications', [NotificationCenterController::class, 'ownerIndex'])->name('notifications.index');
     Route::get('/team', [OwnerTeamController::class, 'index'])->name('team.index');
     Route::patch('/team/{membership}', [OwnerTeamController::class, 'update'])
         ->whereNumber('membership')
@@ -374,6 +409,18 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->whereNumber('invitation')
         ->name('team.invitations.revoke');
     Route::get('/analytics', OwnerAnalyticsController::class)->name('analytics');
+    Route::resource('open-plays', OwnerOpenPlayController::class);
+    Route::post('/open-plays/{openPlay}/publish', [OwnerOpenPlayController::class, 'publish'])->name('open-plays.publish');
+    Route::post('/open-plays/{openPlay}/cancel', [OwnerOpenPlayController::class, 'cancel'])->name('open-plays.cancel');
+    Route::post('/open-plays/{openPlay}/complete', [OwnerOpenPlayController::class, 'complete'])->name('open-plays.complete');
+    Route::patch('/open-plays/{openPlay}/participants/{participant}/attendance', [OwnerOpenPlayController::class, 'attendance'])
+        ->name('open-plays.participants.attendance');
+    Route::patch('/open-plays/{openPlay}/participants/{participant}/payment', [OwnerOpenPlayController::class, 'payment'])
+        ->name('open-plays.participants.payment');
+    Route::post('/open-plays/{openPlay}/live/start', [OwnerOpenPlayController::class, 'startLive'])->name('open-plays.live.start');
+    Route::patch('/open-plays/{openPlay}/participants/{participant}/queue', [OwnerOpenPlayController::class, 'queue'])->name('open-plays.participants.queue');
+    Route::post('/open-plays/{openPlay}/live/matches', [OwnerOpenPlayController::class, 'startMatch'])->name('open-plays.live.matches.store');
+    Route::post('/open-plays/{openPlay}/live/matches/{match}/finish', [OwnerOpenPlayController::class, 'finishMatch'])->name('open-plays.live.matches.finish');
     Route::get('/loyalty', OwnerLoyaltyController::class)->name('loyalty.index');
     Route::get('/booking-links', [OwnerBookingLinkController::class, 'index'])
         ->name('booking-links.index');
@@ -398,6 +445,14 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->where('invitationToken', '[a-f0-9]{64}')
         ->middleware(['verified', 'throttle:directory-claim'])
         ->name('directory-claims.invitations.store');
+    Route::post('/venue-invitations/{invitationToken}/accept-platform-assisted', [VenueClaimController::class, 'acceptPlatformAssisted'])
+        ->where('invitationToken', '[a-f0-9]{64}')
+        ->middleware(['verified', 'throttle:directory-claim'])
+        ->name('directory-claims.invitations.accept-platform-assisted');
+    Route::post('/platform-assisted-handovers/{invitation}/confirm', [VenueClaimController::class, 'confirmPlatformAssistedHandover'])
+        ->whereNumber('invitation')
+        ->middleware('verified')
+        ->name('platform-assisted-handovers.confirm');
     Route::delete('/directory-claims/{claim}', [VenueClaimController::class, 'cancel'])
         ->name('directory-claims.cancel');
     Route::get('/location-options/cities', PsgcLocationController::class)
@@ -488,6 +543,10 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->name('venues.loyalty.update');
     Route::patch('/venues/{venue}/loyalty/terms', [\App\Http\Controllers\Owner\VenueLoyaltyController::class, 'terms'])
         ->name('venues.loyalty.terms');
+    Route::patch('/venues/{venue}/open-play-loyalty', [\App\Http\Controllers\Owner\VenueLoyaltyController::class, 'updateOpenPlay'])
+        ->name('venues.open-play-loyalty.update');
+    Route::patch('/venues/{venue}/open-play-loyalty/terms', [\App\Http\Controllers\Owner\VenueLoyaltyController::class, 'openPlayTerms'])
+        ->name('venues.open-play-loyalty.terms');
     Route::patch('/venues/{venue}/photos/{photo}', [VenuePhotoController::class, 'update'])
         ->name('venues.photos.update');
     Route::delete('/venues/{venue}/photos/{photo}', [VenuePhotoController::class, 'destroy'])

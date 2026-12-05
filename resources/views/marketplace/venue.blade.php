@@ -163,6 +163,26 @@
                     </section>
                 @endif
 
+                @if ($upcomingOpenPlays->isNotEmpty())
+                    <section class="app-card overflow-hidden">
+                        <div class="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
+                            <div><p class="eyebrow">Play together</p><h2 class="mt-1 text-xl font-semibold tracking-tight">Upcoming Open Play</h2></div>
+                            <a href="{{ route('marketplace.open-plays.index') }}" class="text-sm font-semibold text-court-700">See all →</a>
+                        </div>
+                        <div class="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 py-4 [scrollbar-width:thin] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-5">
+                            @foreach ($upcomingOpenPlays as $openPlay)
+                                @php($openPlayStart = $openPlay->starts_at->setTimezone($openPlay->timezone))
+                                <a href="{{ route('marketplace.open-plays.show', $openPlay->reference) }}" class="w-[min(19rem,82vw)] shrink-0 snap-start rounded-xl border border-court-200 bg-court-50 p-4 transition hover:border-court-400 hover:bg-court-100 sm:w-auto">
+                                    <div class="flex items-start justify-between gap-3"><div><h3 class="font-semibold text-slate-950">{{ $openPlay->title }}</h3><p class="mt-1 text-xs text-slate-600">{{ $openPlay->sport->name }} · {{ $openPlay->resource->name }}</p></div><span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-court-800">{{ $openPlay->skill_level->label() }}</span></div>
+                                    <p class="mt-3 text-sm font-semibold text-court-900">{{ $openPlayStart->format('D, M j · g:i A') }}</p>
+                                    <p class="mt-1 text-xs text-slate-600">₱{{ number_format((float) $openPlay->price_per_player, 0) }} per player · {{ max(0, $openPlay->capacity - $openPlay->confirmed_count) }} spots left</p>
+                                    <span class="mt-4 inline-flex text-sm font-semibold text-court-700">View session →</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    </section>
+                @endif
+
                 @include('marketplace.partials.venue-availability')
 
                 <section class="app-card overflow-hidden">

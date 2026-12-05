@@ -92,7 +92,7 @@ services:
       args:
         APP_UID: ${APP_UID:-1000}
         APP_GID: ${APP_GID:-1000}
-    command: php artisan queue:work --queue=emails,default --sleep=3 --tries=3 --backoff=10 --timeout=90 --max-time=3600
+    command: php artisan queue:work --queue=emails,notifications,default --sleep=3 --tries=3 --backoff=10 --timeout=90 --max-time=3600
     restart: unless-stopped
     environment:
       APP_ENV: local

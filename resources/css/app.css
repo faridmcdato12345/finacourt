@@ -40,6 +40,9 @@
 
 html {
     scroll-behavior: smooth;
+    /* A wide card or schedule must scroll inside its own scroller. It must not
+     * widen the document and move viewport-fixed player controls off screen. */
+    overflow-x: clip;
 }
 
 body {
@@ -378,11 +381,21 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
 .player-mobile-dock {
     position: fixed;
     bottom: calc(0.75rem + env(safe-area-inset-bottom));
-    left: 50%;
+    /* Use two viewport insets instead of left: 50% + translateX(-50%).
+     * The latter is calculated against an accidentally widened document on
+     * mobile, so the dock can appear cut off after navigating to a page with
+     * a horizontal carousel or schedule. */
+    right: max(0.75rem, env(safe-area-inset-right));
+    left: max(0.75rem, env(safe-area-inset-left));
     z-index: 40;
     display: grid;
-    width: min(calc(100% - 1.6rem), 27rem);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: auto;
+    max-width: 27rem;
+    margin-inline: auto;
+    /* Guests and signed-in players both have five primary destinations.
+     * Keeping the same fixed five-column grid prevents the guest Open Plays
+     * shortcut from wrapping beneath the dock. */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.2rem;
     box-sizing: border-box;
     padding: 0.4rem;
@@ -391,11 +404,8 @@ html[data-theme='dark'] .player-nav-link[aria-current='page']::after {
     background: rgb(8 47 73 / 0.95);
     box-shadow: 0 20px 45px rgb(8 47 73 / 0.28);
     backdrop-filter: blur(18px);
-    transform: translateX(-50%);
-}
-
-.player-mobile-dock[data-authenticated] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
 }
 
 .player-mobile-dock a {
@@ -914,6 +924,37 @@ html[data-theme='dark'] :is(.bg-blue-50, .bg-emerald-50) {
 
 html[data-theme='dark'] :is(.text-blue-700, .text-emerald-800) {
     color: #93c5fd;
+}
+
+/* Open Play loyalty uses a pale violet reward card in the light theme. Keep the
+ * reward hierarchy in dark mode, but never leave light text on a pale surface. */
+html[data-theme='dark'] .open-play-loyalty-panel {
+    border-color: #5d4a9b;
+    background: linear-gradient(135deg, #1e1740 0%, #171332 100%);
+    color: #f5f3ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-900, .text-slate-800) {
+    color: #faf5ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-700, .text-slate-600, .text-slate-500) {
+    color: #ddd6fe;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-violet-700, .text-violet-800, .text-violet-900) {
+    color: #d8b4fe;
+}
+
+html[data-theme='dark'] .open-play-loyalty-card,
+html[data-theme='dark'] .open-play-loyalty-chip {
+    border-color: #514184;
+    background-color: #29214f;
+    color: #f5f3ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-reward {
+    background-color: #211a43;
 }
 
 html[data-theme='dark'] [class~='hover:bg-slate-100']:hover {

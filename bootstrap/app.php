@@ -65,7 +65,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // state validation still protects this exact callback route.
             'auth/apple/callback',
         ]);
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('player/*') || $request->is('venues/*/holds')
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('player/*') || $request->is('venues/*/holds') || $request->is('open-play/*/join')
             ? route('player.login')
             : route('login'));
         $middleware->alias([

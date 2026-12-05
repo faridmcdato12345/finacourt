@@ -62,7 +62,7 @@
                     $selectedPrice = $redeemSelected ? $loyaltyReward['online_price'] : ($selectedPaymentOption === 'online' ? $onlinePrice : $payAtVenuePrice);
                 @endphp
 
-                <section class="app-card {{ $availabilityError ? 'border-red-300 bg-red-50' : '' }}">
+                <section data-testid="multi-court-selection" data-resource="{{ $resource->id }}" class="app-card {{ $availabilityError ? 'border-red-300 bg-red-50' : '' }}">
                     @if ($availabilityError)
                         <div class="bg-red-100 border-b border-red-200 p-4"><h3 class="font-semibold text-red-900">{{ $resource->name }}</h3><p class="mt-1 text-sm text-red-700">{{ $availabilityError }}</p></div>
                     @else
@@ -78,7 +78,7 @@
             @if (auth()->guest())
                 <section class="app-card p-5 sm:p-6"><form action="{{ route('player.magic-login.request') }}" method="post" data-requires-online>@csrf<input type="hidden" name="return" value="{{ $returnUrl }}"><p class="text-sm text-slate-500">Sign in to complete your reservation. We'll send a magic link to your email.</p><div class="mt-4"><label class="block"><span class="text-sm font-medium">Email address</span><input name="email" type="email" autocomplete="email" required class="mt-2 w-full rounded-xl border-slate-300 px-4 py-3"></label></div><div class="mt-4"><button type="submit" class="rounded-xl bg-court-700 px-4 py-3 text-sm font-semibold text-white w-full">Send magic link</button></div><p class="mt-3 text-xs text-center text-slate-400">Already have an account? <a href="{{ route('player.login', ['return' => $returnUrl]) }}" class="font-semibold text-court-700">Sign in</a></p></form></section>
             @else
-                <form action="{{ route('player.bookings.store.multi', $venue->slug) }}" method="post" data-requires-online class="app-card p-5 sm:p-6">
+                <form data-testid="multi-court-booking-form" action="{{ route('player.bookings.store.multi', $venue->slug) }}" method="post" data-requires-online class="app-card p-5 sm:p-6">
                     @csrf
                     @foreach ($courtSelections as $index => $selection)
                         @if (! $selection['availabilityError'])
@@ -95,7 +95,7 @@
                     <p class="eyebrow">Player details</p><h2 class="mt-2 text-xl font-semibold">Who is this booking for?</h2><p class="mt-2 text-sm text-slate-500">Reservation updates will be associated with {{ auth()->user()->email }}.</p>
 
                     @if ($errors->any())
-                        <div class="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first() }}</div>
+                        <div data-testid="multi-court-conflict-feedback" role="alert" tabindex="-1" class="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{{ $errors->first() }}</div>
                     @endif
 
                     <div class="mt-6 grid gap-5 sm:grid-cols-2">
@@ -170,7 +170,7 @@
                         </div>
                     </div>
 
-                    <div class="mt-6"><button type="submit" class="w-full min-h-11 rounded-xl bg-court-700 px-6 text-base font-semibold text-white hover:bg-court-800">Hold {{ count($courtSelections) }} court{{ count($courtSelections) > 1 ? 's' : '' }}</button></div>
+                    <div class="mt-6"><button data-testid="multi-court-submit" type="submit" class="w-full min-h-11 rounded-xl bg-court-700 px-6 text-base font-semibold text-white hover:bg-court-800">Hold {{ count($courtSelections) }} court{{ count($courtSelections) > 1 ? 's' : '' }}</button></div>
                 </form>
             @endif
         </div>
@@ -189,7 +189,7 @@
                             $campaign = $selection['campaign'];
                         @endphp
 
-                        <article class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                        <article data-testid="multi-court-summary-item" data-resource="{{ $selection['resource']->id }}" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                             <div class="flex items-start justify-between gap-3"><div><p class="font-semibold text-slate-900">{{ $selection['resource']->name }}</p><p class="mt-1 text-sm text-slate-500">{{ $selection['startTime'] }} – {{ $selection['endTime'] }} · {{ $selection['duration'] }} min</p></div></div>
 
                             <div class="mt-3 space-y-2 text-sm">
@@ -209,7 +209,7 @@
                     @endif
                 @endforeach
 
-                <div class="rounded-xl border border-court-200 bg-court-50 p-4">
+                <div data-testid="multi-court-total" class="rounded-xl border border-court-200 bg-court-50 p-4">
                     <div class="flex justify-between text-base"><strong class="text-court-900">Grand total</strong><strong data-player-total class="text-court-900">{{ $selectedPaymentOption === 'online' ? '₱' . number_format($totalOnlinePrice - ($redeemSelected ? $totalLoyaltyDiscount : 0), 2) : '₱' . number_format($totalPayAtVenuePrice, 2) }}</strong></div>
                     <p class="mt-1 text-xs text-court-700">{{ $selectedPaymentOption === 'online' ? 'Includes FinACourt service fee' : 'No transaction fees' }}</p>
                 </div>

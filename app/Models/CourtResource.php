@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -53,6 +54,20 @@ class CourtResource extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class, 'resource_id');
+    }
+
+    /** @return HasMany<OpenPlay, $this> */
+    public function openPlays(): HasMany
+    {
+        return $this->hasMany(OpenPlay::class, 'resource_id');
+    }
+
+    /** Open Play sessions that reserve this court, including multi-court sessions. */
+    public function openPlaySessions(): BelongsToMany
+    {
+        return $this->belongsToMany(OpenPlay::class, 'open_play_resources', 'resource_id', 'open_play_id')
+            ->withPivot('position')
+            ->withTimestamps();
     }
 
     /** @return HasMany<CourtPricingRule, $this> */

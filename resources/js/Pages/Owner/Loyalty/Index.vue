@@ -14,6 +14,11 @@ const termsForm = useForm({
     discount_percent: props.selectedVenue?.discount_percent ?? '10.00',
     discount_cap: props.selectedVenue?.discount_cap ?? '100.00',
 });
+const openPlayTermsForm = useForm({
+    stamps_required: props.selectedVenue?.open_play_stamps_required ?? 5,
+    discount_percent: props.selectedVenue?.open_play_discount_percent ?? '10.00',
+    discount_cap: props.selectedVenue?.open_play_discount_cap ?? '100.00',
+});
 
 watch(() => props.selectedVenue?.id, () => {
     termsForm.defaults({
@@ -23,10 +28,30 @@ watch(() => props.selectedVenue?.id, () => {
     });
     termsForm.reset();
     termsForm.clearErrors();
+    openPlayTermsForm.defaults({
+        stamps_required: props.selectedVenue?.open_play_stamps_required ?? 5,
+        discount_percent: props.selectedVenue?.open_play_discount_percent ?? '10.00',
+        discount_cap: props.selectedVenue?.open_play_discount_cap ?? '100.00',
+    });
+    openPlayTermsForm.reset();
+    openPlayTermsForm.clearErrors();
 });
 
 function selectVenue(id) {
     router.get('/owner/loyalty', { venue: id }, { preserveState: true, replace: true });
+}
+
+function setOpenPlayLoyalty(active) {
+    if (!props.selectedVenue) return;
+    const message = active
+        ? 'Activate separate Open Play loyalty? Only sessions explicitly opted in by an owner can award these stamps.'
+        : 'Pause Open Play loyalty? Already published eligible sessions retain the terms promised to players.';
+    if (window.confirm(message)) router.patch(`/owner/venues/${props.selectedVenue.id}/open-play-loyalty`, { active }, { preserveScroll: true });
+}
+
+function saveOpenPlayTerms() {
+    if (!props.selectedVenue || !window.confirm('Save terms for future Open Play sessions?')) return;
+    openPlayTermsForm.patch(`/owner/venues/${props.selectedVenue.id}/open-play-loyalty/terms`, { preserveScroll: true });
 }
 
 function saveTerms() {
@@ -128,6 +153,21 @@ function setLoyalty(active) {
                         <label class="block text-sm font-medium text-slate-800">Maximum discount (₱)<input v-model="termsForm.discount_cap" type="number" min="0.01" max="10000" step="0.01" required class="mt-2 w-full rounded-xl border-slate-300 px-3 py-2"></label>
                         <p v-if="Object.keys(termsForm.errors).length" role="alert" class="text-sm text-red-700 sm:col-span-3">{{ Object.values(termsForm.errors)[0] }}</p>
                         <div class="sm:col-span-3"><button type="submit" :disabled="termsForm.processing" class="rounded-xl border border-court-300 bg-white px-5 py-3 text-sm font-semibold text-court-800 hover:bg-court-50 disabled:opacity-50">Save reward terms</button><p class="mt-2 text-xs leading-5 text-slate-500">Existing partial stamp cards finish under their original terms; new reward cycles use updated settings.</p></div>
+                    </form>
+                </section>
+
+                <section class="rounded-3xl border border-violet-200 bg-violet-50 p-5 shadow-sm sm:p-7" aria-labelledby="open-play-loyalty-heading">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div><p class="text-xs font-bold uppercase tracking-[0.16em] text-violet-700">Open Play only</p><h2 id="open-play-loyalty-heading" class="mt-2 text-2xl font-semibold text-slate-950">Separate Open Play rewards</h2><p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">This is separate from court-booking loyalty. An owner must opt each session in. A player earns one stamp only after an online-paid session ends, they are checked in, and the session is marked complete.</p></div>
+                        <span :class="['rounded-full px-3 py-1.5 text-sm font-semibold', selectedVenue.open_play_active ? 'bg-violet-200 text-violet-900' : 'bg-white text-slate-600']">{{ selectedVenue.open_play_active ? 'Active' : 'Inactive' }}</span>
+                    </div>
+                    <div class="mt-5 flex flex-wrap gap-3"><button type="button" class="rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-800" @click="setOpenPlayLoyalty(!selectedVenue.open_play_active)">{{ selectedVenue.open_play_active ? 'Pause Open Play loyalty' : 'Activate Open Play loyalty' }}</button></div>
+                    <form class="mt-6 grid gap-4 border-t border-violet-200 pt-6 sm:grid-cols-3" @submit.prevent="saveOpenPlayTerms">
+                        <label class="block text-sm font-medium text-slate-800">Stamps per reward<input v-model="openPlayTermsForm.stamps_required" type="number" min="1" max="50" step="1" required class="mt-2 w-full rounded-xl border-slate-300 px-3 py-2"></label>
+                        <label class="block text-sm font-medium text-slate-800">Discount (%)<input v-model="openPlayTermsForm.discount_percent" type="number" min="0.01" max="100" step="0.01" required class="mt-2 w-full rounded-xl border-slate-300 px-3 py-2"></label>
+                        <label class="block text-sm font-medium text-slate-800">Maximum discount (₱)<input v-model="openPlayTermsForm.discount_cap" type="number" min="0.01" max="10000" step="0.01" required class="mt-2 w-full rounded-xl border-slate-300 px-3 py-2"></label>
+                        <p v-if="Object.keys(openPlayTermsForm.errors).length" role="alert" class="text-sm text-red-700 sm:col-span-3">{{ Object.values(openPlayTermsForm.errors)[0] }}</p>
+                        <div class="sm:col-span-3"><button type="submit" :disabled="openPlayTermsForm.processing" class="rounded-xl border border-violet-300 bg-white px-5 py-3 text-sm font-semibold text-violet-800 disabled:opacity-50">Save Open Play terms</button></div>
                     </form>
                 </section>
 

@@ -13,6 +13,9 @@ use App\Marketplace\VenueMap;
 use App\Promotions\PromotionApplicability;
 use App\Promotions\PromotionMarketplace;
 use App\Promotions\PromotionTracker;
+use App\Models\OpenPlay;
+use App\Enums\OpenPlayStatus;
+use App\Enums\OpenPlayParticipantStatus;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -142,6 +145,20 @@ class VenueController extends Controller
 
         $gridAvailability = $availabilityGrid->get($resource->getKey())
             ?? $availabilityGrid->first();
+        $upcomingOpenPlays = OpenPlay::query()
+            ->where('venue_id', $venue->getKey())
+            ->where('visibility', 'public')
+            ->whereIn('status', [OpenPlayStatus::Published, OpenPlayStatus::Full])
+            ->where('starts_at', '>', now('UTC'))
+            ->with(['resource:id,name', 'sport:id,name'])
+            ->withCount(['participants as confirmed_count' => fn ($query) => $query->whereIn('status', [
+                OpenPlayParticipantStatus::Confirmed,
+                OpenPlayParticipantStatus::CheckedIn,
+                OpenPlayParticipantStatus::NoShow,
+            ])])
+            ->orderBy('starts_at')
+            ->limit(4)
+            ->get();
 
         $canonical = route('marketplace.venues.show', $venue->slug);
         $cityName = $venue->publicCitySeoName();
@@ -162,6 +179,7 @@ class VenueController extends Controller
             'availabilityDuration' => $duration,
             'promotions' => $promotions,
             'campaignPromotion' => $campaignPromotion,
+            'upcomingOpenPlays' => $upcomingOpenPlays,
             'map' => $maps->forVenue($venue),
             'seo' => [
                 'title' => "{$venue->name} courts in {$cityName}",

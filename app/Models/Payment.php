@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'organization_id',
     'reservation_group_id',
     'booking_id',
+    'open_play_participant_id',
     'reference',
     'provider',
     'mode',
@@ -60,6 +61,12 @@ class Payment extends Model
         return $this->belongsTo(Booking::class);
     }
 
+    /** @return BelongsTo<OpenPlayParticipant, $this> */
+    public function openPlayParticipant(): BelongsTo
+    {
+        return $this->belongsTo(OpenPlayParticipant::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function createdBy(): BelongsTo
     {
@@ -88,6 +95,12 @@ class Payment extends Model
     public function refundRequest(): HasOne
     {
         return $this->hasOne(RefundRequest::class);
+    }
+
+    /** @return HasMany<RefundRequest, $this> */
+    public function refundRequests(): HasMany
+    {
+        return $this->hasMany(RefundRequest::class);
     }
 
     /** @return HasOne<CourtClosureBooking, $this> */

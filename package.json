@@ -5,9 +5,12 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:frontend": "node --test tests/Frontend/*.test.js"
+    "test:frontend": "node --test tests/Frontend/*.test.js",
+    "test:e2e": "playwright test --config=playwright.config.mjs",
+    "test:e2e:booking-concurrency": "playwright test --config=playwright.config.mjs tests/E2E/booking-concurrency.spec.js"
     },
     "devDependencies": {
+        "@playwright/test": "^1.65.1",
         "@tailwindcss/vite": "^4.0.0",
         "@vitejs/plugin-vue": "^6.0.8",
         "concurrently": "^10.0.3",

@@ -2,13 +2,14 @@
 
 namespace App\Bookings;
 
+use App\CustomerOffers\CustomerOfferService;
 use App\Enums\BookingStatus;
 use App\Enums\PaymentStatus;
-use App\CustomerOffers\CustomerOfferService;
 use App\Loyalty\VenueLoyalty;
 use App\Models\Booking;
 use App\Models\CourtResource;
 use App\Models\User;
+use App\Notifications\BookingNotifier;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -18,6 +19,7 @@ class CancelBooking
     public function __construct(
         private readonly VenueLoyalty $loyalty,
         private readonly CustomerOfferService $customerOffers,
+        private readonly BookingNotifier $notifications,
     ) {}
 
     public function handle(
@@ -85,6 +87,8 @@ class CancelBooking
             if ($pendingPayments->isNotEmpty()) {
                 $booking->update(['payment_status' => PaymentStatus::Cancelled]);
             }
+
+            $this->notifications->cancelled($booking->fresh());
 
             return $booking;
         }, 5);

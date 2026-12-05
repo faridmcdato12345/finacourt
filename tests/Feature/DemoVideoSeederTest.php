@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AnalyticsEventType;
+use App\Enums\OrganizationPermission;
 use App\Models\AnalyticsEvent;
 use App\Models\Booking;
 use App\Models\ExternalBookingDestination;
@@ -65,6 +66,10 @@ class DemoVideoSeederTest extends TestCase
             ->where('user_id', $videoStaff->getKey())
             ->whereNull('suspended_at')
             ->count());
+        $this->assertContains(
+            OrganizationPermission::ViewDashboard->value,
+            $videoStaff->memberships()->active()->firstOrFail()->permissions,
+        );
         $this->assertSame(5, VisibilityLink::query()->where('venue_id', $venue->getKey())->count());
         $this->assertSame(1, ExternalBookingDestination::query()->where('venue_id', $venue->getKey())->count());
         $this->assertSame(235, AnalyticsEvent::query()
@@ -85,5 +90,25 @@ class DemoVideoSeederTest extends TestCase
         $this->expectExceptionMessage('reserved .test domain');
 
         $this->seed(DemoVideoSeeder::class);
+    }
+
+    public function test_the_seeded_staff_member_can_sign_in_to_the_owner_workspace(): void
+    {
+        $this->seed(DemoVideoSeeder::class);
+
+        $response = $this->post('/login', [
+            'email' => 'demo.video.staff@finacourt.test',
+            'password' => (string) config('demo-video.account_password'),
+        ]);
+
+        $response->assertRedirect(route('owner.dashboard'));
+        $this->assertAuthenticatedAs(User::query()
+            ->where('email', 'demo.video.staff@finacourt.test')
+            ->firstOrFail());
+        $this->assertSame(
+            User::query()->where('email', 'demo.video.staff@finacourt.test')->firstOrFail()
+                ->memberships()->active()->value('organization_id'),
+            session('tenant.organization_id'),
+        );
     }
 }

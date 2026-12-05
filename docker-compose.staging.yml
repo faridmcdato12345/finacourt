@@ -127,7 +127,7 @@ services:
         php artisan optimize
 
         exec php artisan queue:work \
-          --queue=emails,default \
+          --queue=emails,notifications,default \
           --sleep=3 \
           --tries=3 \
           --backoff=10 \

@@ -9,11 +9,13 @@ use App\Models\Booking;
 use App\Listeners\RecordReactivationDelivery;
 use App\Models\CourtResource;
 use App\Models\Organization;
+use App\Models\OpenPlay;
 use App\Models\Promotion;
 use App\Models\ReactivationCampaign;
 use App\Models\Venue;
 use App\Models\VenueReview;
 use App\Notifications\Contracts\WebPushGateway;
+use App\Notifications\ConfiguredWebPushGateway;
 use App\Notifications\NullWebPushGateway;
 use App\Outreach\Contracts\GoogleSheetReader;
 use App\Outreach\GoogleSheetsLeadSource;
@@ -27,6 +29,7 @@ use App\Payouts\Providers\ManualPayoutProvider;
 use App\Policies\BookingPolicy;
 use App\Policies\CourtResourcePolicy;
 use App\Policies\OrganizationPolicy;
+use App\Policies\OpenPlayPolicy;
 use App\Policies\PromotionPolicy;
 use App\Policies\ReactivationCampaignPolicy;
 use App\Policies\VenuePolicy;
@@ -54,7 +57,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
-        $this->app->singleton(WebPushGateway::class, NullWebPushGateway::class);
+        $this->app->singleton(WebPushGateway::class, function () {
+            $configured = (bool) config('notifications.web_push.enabled')
+                && filled(config('notifications.web_push.public_key'))
+                && filled(config('notifications.web_push.private_key'));
+
+            return $configured ? new ConfiguredWebPushGateway : new NullWebPushGateway;
+        });
         $this->app->bind(GoogleSheetReader::class, GoogleSheetsLeadSource::class);
         // Google remains optional. Venue onboarding and booking never depend
         // on either provider boundary being configured or reachable.
@@ -110,6 +119,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::policy(Organization::class, OrganizationPolicy::class);
+        Gate::policy(OpenPlay::class, OpenPlayPolicy::class);
         Gate::policy(Promotion::class, PromotionPolicy::class);
         Gate::policy(ReactivationCampaign::class, ReactivationCampaignPolicy::class);
         Gate::policy(Venue::class, VenuePolicy::class);
@@ -147,6 +157,8 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('player-booking', fn (Request $request) => Limit::perMinute(10)
+            ->by(($request->user()?->getKey() ?? 'guest').'|'.$request->ip()));
+        RateLimiter::for('open-play', fn (Request $request) => Limit::perMinute(10)
             ->by(($request->user()?->getKey() ?? 'guest').'|'.$request->ip()));
         RateLimiter::for('payment-webhook', fn (Request $request) => Limit::perMinute(120)
             ->by($request->route('provider').'|'.$request->ip()));

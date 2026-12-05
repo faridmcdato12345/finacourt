@@ -16,7 +16,6 @@ use App\Models\Payment;
 use App\Models\RefundRequest;
 use App\Models\User;
 use App\Models\Venue;
-use App\Notifications\RefundNotification;
 use App\Settlements\OwnerSettlementLedger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -63,9 +62,8 @@ class AutomaticRefundWorkflowTest extends TestCase
         ]);
 
         $this->assertDatabaseCount('refund_requests', 1);
-        Notification::assertSentTo($owner, RefundNotification::class, fn (RefundNotification $notification): bool => $notification->kind === 'refund_requested'
-            && str_ends_with($notification->url, '#refund-request-'.$refundRequest->getKey()));
-        Notification::assertSentTo($player, RefundNotification::class, fn (RefundNotification $notification): bool => $notification->kind === 'refund_requested');
+        $this->assertNotificationDelivery($owner, 'refund.requested');
+        $this->assertNotificationDelivery($player, 'refund.requested');
     }
 
     public function test_player_cannot_request_a_refund_inside_the_24_hour_cutoff(): void
@@ -160,7 +158,7 @@ class AutomaticRefundWorkflowTest extends TestCase
         $this->assertSame(RefundRequestStatus::Rejected, $refundRequest->refresh()->status);
         $this->assertSame(BookingStatus::Confirmed, $booking->refresh()->status);
         $this->assertSame(PaymentStatus::Paid, $payment->refresh()->status);
-        Notification::assertSentTo($player, RefundNotification::class, fn (RefundNotification $notification): bool => $notification->kind === 'refund_rejected');
+        $this->assertNotificationDelivery($player, 'refund.rejected');
     }
 
     public function test_owner_refund_queue_is_visible_independently_of_selected_schedule_date(): void
@@ -226,7 +224,7 @@ class AutomaticRefundWorkflowTest extends TestCase
                 && data_get($request->data(), 'data.attributes.payment_id') === $payment->provider_payment_reference
                 && data_get($request->data(), 'data.attributes.metadata.refund_request_id') === (string) $refundRequest->getKey();
         });
-        Notification::assertSentTo($player, RefundNotification::class, fn (RefundNotification $notification): bool => $notification->kind === 'refund_refunded');
+        $this->assertNotificationDelivery($player, 'refund.completed');
     }
 
     public function test_processing_refund_is_finalized_by_signed_idempotent_webhook(): void
@@ -409,7 +407,16 @@ class AutomaticRefundWorkflowTest extends TestCase
         $this->assertSame(PaymentStatus::Refunded, $payment->refresh()->status);
         $this->assertFalse($payment->requires_review);
         $this->assertSame(BookingStatus::Cancelled, $booking->refresh()->status);
-        Notification::assertSentTo($player, RefundNotification::class, fn (RefundNotification $notification): bool => $notification->kind === 'refund_refunded');
+        $this->assertNotificationDelivery($player, 'refund.completed');
+    }
+
+    private function assertNotificationDelivery(User $recipient, string $event): void
+    {
+        $this->assertDatabaseHas('notification_deliveries', [
+            'recipient_user_id' => $recipient->getKey(),
+            'event_type' => $event,
+            'channel' => 'in_app',
+        ]);
     }
 
     /** @return array{Organization, User, User, Booking, Payment} */
