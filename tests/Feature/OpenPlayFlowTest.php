@@ -925,6 +925,88 @@ class OpenPlayFlowTest extends TestCase
         $this->assertDatabaseHas('open_play_live_queue_entries', ['games_played' => 1, 'status' => 'queued']);
     }
 
+    public function test_live_rotation_recommends_lowest_game_players_and_excludes_paused_players(): void
+    {
+        [$organization, , $court, $owner] = $this->setupInventory('Fair Rotation Courts');
+        $session = $this->createSession($court, ['players_per_court' => 2, 'capacity' => 5]);
+        $session->update(['starts_at' => now('UTC')->subHour(), 'ends_at' => now('UTC')->addHour()]);
+
+        $players = collect(range(1, 5))->map(fn () => $session->participants()->create([
+            'user_id' => User::factory()->create()->getKey(),
+            'status' => OpenPlayParticipantStatus::Confirmed,
+            'payment_status' => PaymentStatus::Paid,
+            'amount' => '150.00', 'service_fee' => '0.00', 'total_paid' => '150.00', 'currency' => 'PHP', 'joined_at' => now('UTC'),
+        ]));
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.start', $session))->assertRedirect();
+        foreach ($players as $player) {
+            $this->owner($owner, $organization)->patch(route('owner.open-plays.participants.attendance', [$session, $player]), ['status' => 'checked_in'])->assertRedirect();
+        }
+
+        $entries = $session->liveQueueEntries()->orderBy('queue_position')->get()->values();
+        $entries[2]->update(['games_played' => 1]);
+        $entries[3]->update(['games_played' => 2]);
+        $entries[4]->update(['status' => 'paused']);
+
+        $response = $this->owner($owner, $organization)
+            ->getJson(route('owner.open-plays.live.recommendation', [$session, 'resource_id' => $court->getKey()]))
+            ->assertOk()
+            ->assertJsonPath('available', true)
+            ->assertJsonPath('fairness.lowest_games', 0)
+            ->assertJsonPath('fairness.highest_games', 2);
+
+        $this->assertEqualsCanonicalizing(
+            [$players[0]->getKey(), $players[1]->getKey()],
+            $response->json('participant_ids'),
+        );
+        $response->assertJsonMissing(['participant_id' => $players[4]->getKey()]);
+    }
+
+    public function test_live_rotation_requires_enough_queued_players_and_recommendation_is_authorized(): void
+    {
+        [$organization, , $court, $owner] = $this->setupInventory('Rotation Authorization Courts');
+        [$otherOrganization, , , $otherOwner] = $this->setupInventory('Other Rotation Courts');
+        $session = $this->createSession($court, ['players_per_court' => 4, 'capacity' => 4]);
+        $session->update(['starts_at' => now('UTC')->subHour(), 'ends_at' => now('UTC')->addHour()]);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.start', $session))->assertRedirect();
+        $this->owner($otherOwner, $otherOrganization)
+            ->getJson(route('owner.open-plays.live.recommendation', [$session, 'resource_id' => $court->getKey()]))
+            ->assertForbidden();
+        $this->owner($owner, $organization)
+            ->getJson(route('owner.open-plays.live.recommendation', [$session, 'resource_id' => $court->getKey()]))
+            ->assertOk()
+            ->assertJsonPath('available', false)
+            ->assertJsonPath('participant_ids', []);
+    }
+
+    public function test_completing_with_a_large_fairness_gap_requires_confirmation_but_does_not_block_staff(): void
+    {
+        [$organization, , $court, $owner] = $this->setupInventory('Completion Fairness Courts');
+        $session = $this->createSession($court, ['players_per_court' => 2, 'capacity' => 2]);
+        $session->update(['starts_at' => now('UTC')->subHours(2), 'ends_at' => now('UTC')->subMinute()]);
+
+        $players = collect(range(1, 2))->map(fn () => $session->participants()->create([
+            'user_id' => User::factory()->create()->getKey(),
+            'status' => OpenPlayParticipantStatus::Confirmed,
+            'payment_status' => PaymentStatus::Paid,
+            'amount' => '150.00', 'service_fee' => '0.00', 'total_paid' => '150.00', 'currency' => 'PHP', 'joined_at' => now('UTC'),
+        ]));
+        $this->owner($owner, $organization)->post(route('owner.open-plays.live.start', $session))->assertRedirect();
+        foreach ($players as $player) {
+            $this->owner($owner, $organization)->patch(route('owner.open-plays.participants.attendance', [$session, $player]), ['status' => 'checked_in'])->assertRedirect();
+        }
+        $session->liveQueueEntries()->where('open_play_participant_id', $players[1]->getKey())->update(['games_played' => 2]);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.complete', $session))
+            ->assertSessionHasErrors('fairness');
+        $this->assertNotSame(OpenPlayStatus::Completed, $session->refresh()->status);
+
+        $this->owner($owner, $organization)->post(route('owner.open-plays.complete', $session), ['confirm_fairness' => true])
+            ->assertRedirect();
+        $this->assertSame(OpenPlayStatus::Completed, $session->refresh()->status);
+    }
+
     /** @return array{Organization, Venue, CourtResource, User} */
     private function setupInventory(string $name = 'Open Play Test Courts'): array
     {

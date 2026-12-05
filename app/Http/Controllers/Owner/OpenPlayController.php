@@ -21,6 +21,7 @@ use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -197,9 +198,17 @@ class OpenPlayController extends Controller
             : 'Venue payment marked unpaid and the spot was released.');
     }
 
-    public function complete(OpenPlay $openPlay, ManageOpenPlay $manager): RedirectResponse
+    public function complete(Request $request, OpenPlay $openPlay, ManageOpenPlay $manager, RunOpenPlaySession $live): RedirectResponse
     {
         Gate::authorize('operate', $openPlay);
+
+        $fairness = $live->completionFairness($openPlay);
+        if ($fairness['requires_completion_confirmation'] && ! $request->boolean('confirm_fairness')) {
+            return back()->withErrors([
+                'fairness' => "Game counts currently range from {$fairness['lowest_games']} to {$fairness['highest_games']}. Confirm that you want to end the session with this gap.",
+            ]);
+        }
+
         $manager->complete($openPlay);
 
         return back()->with('status', 'Open Play marked completed. Participant and financial history remains available.');
@@ -238,6 +247,14 @@ class OpenPlayController extends Controller
         $live->startMatch($openPlay, $request->user(), (int) $validated['resource_id'], $validated['participant_ids']);
 
         return back()->with('status', 'Court game started. Players will return to the queue when it is finished.');
+    }
+
+    public function recommendation(Request $request, OpenPlay $openPlay, RunOpenPlaySession $live): JsonResponse
+    {
+        Gate::authorize('operate', $openPlay);
+        $validated = $request->validate(['resource_id' => ['required', 'integer']]);
+
+        return response()->json($live->recommendation($openPlay, (int) $validated['resource_id']));
     }
 
     public function finishMatch(OpenPlay $openPlay, OpenPlayLiveMatch $match, RunOpenPlaySession $live): RedirectResponse
