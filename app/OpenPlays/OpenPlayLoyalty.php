@@ -46,7 +46,9 @@ class OpenPlayLoyalty
             $session = $participant->openPlay;
             $venue = Venue::query()->whereKey($session->venue_id)->lockForUpdate()->firstOrFail();
 
-            if (! $session->loyalty_eligible
+            if (! $participant->isPurchaseRoot()
+                || $participant->user_id === null
+                || ! $session->loyalty_eligible
                 || $participant->status !== OpenPlayParticipantStatus::CheckedIn
                 || $participant->payment_status !== PaymentStatus::Paid
                 || $participant->payments()->where('mode', PaymentMode::HostedCheckout)->where('status', PaymentStatus::Paid)->doesntExist()

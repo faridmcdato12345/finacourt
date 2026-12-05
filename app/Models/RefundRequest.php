@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'organization_id',
     'court_closure_id',
     'booking_id',
+    'open_play_participant_id',
     'payment_id',
     'reference',
     'status',
@@ -52,6 +53,11 @@ class RefundRequest extends Model
     public function booking(): BelongsTo
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    public function openPlayParticipant(): BelongsTo
+    {
+        return $this->belongsTo(OpenPlayParticipant::class);
     }
 
     /** @return BelongsTo<Payment, $this> */

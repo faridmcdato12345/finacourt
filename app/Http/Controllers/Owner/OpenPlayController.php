@@ -68,7 +68,7 @@ class OpenPlayController extends Controller
         Gate::authorize('view', $openPlay);
         $openPlay->load([
             'venue:id,name,slug,city,province', 'resource:id,name', 'resources:id,name', 'sport:id,name',
-            'participants' => fn ($query) => $query->with(['user:id,name,email', 'payments'])->orderBy('created_at'),
+            'participants' => fn ($query) => $query->with(['user:id,name,email', 'groupRoot.user:id,name,email', 'groupRoot.payments', 'payments', 'refundRequest'])->orderBy('created_at'),
         ]);
         $openPlay->loadCount(['participants as confirmed_count' => fn (Builder $query) => $query->whereIn('status', $this->confirmedStatuses())]);
         $openPlay->loadCount(['participants as active_hold_count' => fn (Builder $query) => $query
@@ -79,8 +79,12 @@ class OpenPlayController extends Controller
             'session' => $this->payload($openPlay),
             'participants' => $openPlay->participants->map(fn (OpenPlayParticipant $participant) => [
                 'id' => $participant->getKey(),
-                'name' => $participant->user->name,
-                'email' => $participant->user->email,
+                'name' => $participant->displayName(),
+                'email' => $participant->user?->email,
+                'is_guest' => ! $participant->is_purchaser,
+                'purchaser_name' => $participant->is_purchaser ? null : $participant->groupRoot?->user?->name,
+                'seat_number' => $participant->seat_number,
+                'group_size' => $participant->is_purchaser ? $participant->group_size : null,
                 'status' => $participant->status->value,
                 'status_label' => $participant->status->label(),
                 'payment_status' => $participant->payment_status->value,
@@ -88,9 +92,17 @@ class OpenPlayController extends Controller
                 'amount' => $participant->amount,
                 'total_paid' => $participant->total_paid,
                 'joined_at' => $participant->joined_at?->setTimezone($openPlay->timezone)->format('M j, Y g:i A'),
-                'refund_review' => $participant->payments->contains(
+                'refund_review' => ($participant->is_purchaser ? $participant->payments : $participant->groupRoot?->payments ?? collect())->contains(
                     fn ($payment) => $payment->requires_review,
                 ),
+                'refund_request' => $participant->refundRequest ? [
+                    'id' => $participant->refundRequest->getKey(),
+                    'status' => $participant->refundRequest->status->value,
+                    'status_label' => $participant->refundRequest->status->label(),
+                    'amount' => $participant->refundRequest->amount,
+                    'reason' => $participant->refundRequest->reason,
+                    'requires_review' => $participant->refundRequest->requires_review,
+                ] : null,
             ]),
             'can_mark_attendance' => $openPlay->starts_at->isPast(),
             'can_complete' => $openPlay->ends_at->isPast() && ! in_array($openPlay->status, [OpenPlayStatus::Cancelled, OpenPlayStatus::Completed], true),

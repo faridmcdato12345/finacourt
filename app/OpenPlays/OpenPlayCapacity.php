@@ -13,20 +13,25 @@ class OpenPlayCapacity
     /** Expire stale holds while the caller owns the Open Play row lock. */
     public function expireLocked(OpenPlay $openPlay): int
     {
+        // Payment is attached only to the purchaser/root row. Expire each
+        // checkout once, then release every named seat in that checkout.
         $expired = $openPlay->participants()
             ->where('status', OpenPlayParticipantStatus::PendingPayment)
+            ->whereNull('group_root_participant_id')
             ->where('slot_hold_expires_at', '<=', now('UTC'))
             ->lockForUpdate()
             ->get();
 
         foreach ($expired as $participant) {
-            $participant->update([
+            $attributes = [
                 'status' => OpenPlayParticipantStatus::Expired,
                 'payment_status' => PaymentStatus::Cancelled,
                 'slot_hold_expires_at' => null,
                 'cancelled_at' => now('UTC'),
                 'cancellation_reason' => 'Checkout hold expired before verified payment.',
-            ]);
+            ];
+            $participant->update($attributes);
+            $participant->guestSeats()->update($attributes);
 
             $payment = $participant->payments()
                 ->where('status', PaymentStatus::Pending)
@@ -96,12 +101,15 @@ class OpenPlayCapacity
 
     public function releaseParticipantLocked(OpenPlayParticipant $participant, string $reason): void
     {
-        $participant->update([
+        $root = $participant->purchaseRoot();
+        $attributes = [
             'status' => OpenPlayParticipantStatus::Expired,
             'payment_status' => PaymentStatus::Cancelled,
             'slot_hold_expires_at' => null,
             'cancelled_at' => now('UTC'),
             'cancellation_reason' => $reason,
-        ]);
+        ];
+        $root->update($attributes);
+        $root->guestSeats()->update($attributes);
     }
 }

@@ -85,8 +85,9 @@ class StartHostedCheckout
     {
         $participant = OpenPlayParticipant::query()
             ->where('user_id', $player->getKey())
+            ->whereNull('group_root_participant_id')
             ->whereHas('openPlay', fn ($query) => $query->where('reference', $reference))
-            ->with('openPlay')
+            ->with(['openPlay', 'guestSeats'])
             ->firstOrFail();
         $payment = $participant->payments()->latest('id')->firstOrFail();
 
@@ -94,6 +95,11 @@ class StartHostedCheckout
             throw ValidationException::withMessages([
                 'payment' => 'Checkout requires an active Open Play hold and pending payment.',
             ]);
+        }
+
+        $expectedCentavos = (int) round(((float) $participant->unit_total * $participant->group_size) * 100);
+        if ((int) round((float) $payment->amount * 100) !== $expectedCentavos) {
+            throw ValidationException::withMessages(['payment' => 'The grouped Open Play checkout total no longer matches its seat snapshot.']);
         }
 
         $provider = $this->providers->find($payment->provider);

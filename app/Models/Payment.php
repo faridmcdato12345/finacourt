@@ -97,6 +97,12 @@ class Payment extends Model
         return $this->hasOne(RefundRequest::class);
     }
 
+    /** @return HasMany<RefundRequest, $this> */
+    public function refundRequests(): HasMany
+    {
+        return $this->hasMany(RefundRequest::class);
+    }
+
     /** @return HasOne<CourtClosureBooking, $this> */
     public function courtClosureBooking(): HasOne
     {

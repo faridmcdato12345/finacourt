@@ -52,6 +52,11 @@ class ApplyOpenPlayPaymentTransition
             ]);
         }
 
+        // Payments always belong to the purchaser/root seat. A webhook must
+        // transition every guest seat atomically with that one payment.
+        $participant = $participant->purchaseRoot();
+        $guestSeats = $participant->guestSeats()->lockForUpdate()->get();
+
         $isCurrentAttempt = ! $participant->payments()
             ->where('id', '>', $payment->getKey())
             ->exists();
@@ -73,6 +78,12 @@ class ApplyOpenPlayPaymentTransition
                     'slot_hold_expires_at' => null,
                     'joined_at' => $participant->joined_at ?? $now,
                 ];
+                $guestSeats->each(fn (OpenPlayParticipant $seat) => $seat->update([
+                    'status' => OpenPlayParticipantStatus::Confirmed,
+                    'payment_status' => PaymentStatus::Paid,
+                    'slot_hold_expires_at' => null,
+                    'joined_at' => $seat->joined_at ?? $now,
+                ]));
                 $becameConfirmed = true;
             } elseif (! $isCurrentAttempt) {
                 $attributes['requires_review'] = true;
@@ -104,6 +115,13 @@ class ApplyOpenPlayPaymentTransition
                             : 'Online payment failed.')
                         : 'Online payment was cancelled.',
                 ];
+                $guestSeats->each(fn (OpenPlayParticipant $seat) => $seat->update([
+                    'status' => OpenPlayParticipantStatus::Expired,
+                    'payment_status' => $target,
+                    'slot_hold_expires_at' => null,
+                    'cancelled_at' => $now,
+                    'cancellation_reason' => $target === PaymentStatus::Failed ? 'Online group payment failed.' : 'Online group payment was cancelled.',
+                ]));
             }
         }
 

@@ -5,12 +5,16 @@ namespace App\Refunds;
 use App\Enums\RefundRequestStatus;
 use App\Models\RefundRequest;
 use App\Models\User;
+use App\Notifications\OpenPlayNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RejectRefundRequest
 {
-    public function __construct(private readonly RefundNotifier $notifications) {}
+    public function __construct(
+        private readonly RefundNotifier $notifications,
+        private readonly OpenPlayNotifier $openPlayNotifications,
+    ) {}
 
     public function handle(int $refundRequestId, int $organizationId, User $actor, string $note): RefundRequest
     {
@@ -43,7 +47,12 @@ class RejectRefundRequest
             return $refundRequest->refresh();
         }, 5);
 
-        $this->notifications->statusChanged($refundRequest);
+        if ($refundRequest->open_play_participant_id !== null) {
+            $seat = $refundRequest->openPlayParticipant()->with('groupRoot.user', 'user', 'openPlay.venue')->firstOrFail();
+            $this->openPlayNotifications->refundDeclined($seat->purchaseRoot());
+        } else {
+            $this->notifications->statusChanged($refundRequest);
+        }
 
         return $refundRequest;
     }

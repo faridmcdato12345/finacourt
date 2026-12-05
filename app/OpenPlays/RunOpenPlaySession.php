@@ -151,15 +151,15 @@ class RunOpenPlaySession
             'queue_count' => $queue->count(),
             'queue' => $queue->map(fn (OpenPlayLiveQueueEntry $entry) => [
                 'id' => $entry->getKey(), 'participant_id' => $entry->open_play_participant_id,
-                'name' => $entry->participant->user->name, 'position' => $entry->queue_position,
+                'name' => $entry->participant->displayName(), 'position' => $entry->queue_position,
                 'games_played' => $entry->games_played,
             ])->values(),
             'paused' => $session->liveQueueEntries->where('status', 'paused')->map(fn (OpenPlayLiveQueueEntry $entry) => [
-                'participant_id' => $entry->open_play_participant_id, 'name' => $entry->participant->user->name,
+                'participant_id' => $entry->open_play_participant_id, 'name' => $entry->participant->displayName(),
             ])->values(),
             'matches' => $session->liveMatches->map(fn (OpenPlayLiveMatch $match) => [
                 'id' => $match->getKey(), 'court' => $match->resource->name,
-                'players' => $match->players->map(fn (OpenPlayParticipant $participant) => ['id' => $participant->getKey(), 'name' => $participant->user->name])->values(),
+                'players' => $match->players->map(fn (OpenPlayParticipant $participant) => ['id' => $participant->getKey(), 'name' => $participant->displayName()])->values(),
             ])->values(),
         ];
 

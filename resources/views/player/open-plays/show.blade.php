@@ -9,6 +9,7 @@
         $paymentRecorded = $participant->payment_status === \App\Enums\PaymentStatus::Paid;
         $hasPaymentReview = $participant->payments->contains(fn ($payment) => $payment->requires_review);
         $courts = $session->resources->isNotEmpty() ? $session->resources : collect([$session->resource])->filter();
+        $seats = collect([$participant])->merge($participant->guestSeats)->sortBy('seat_number')->values();
     @endphp
 
     <section class="bg-court-950 text-white">
@@ -82,8 +83,24 @@
                     @endif
                 </div>
 
+                @if ($participant->group_size > 1)
+                    <div class="app-card p-7">
+                        <p class="eyebrow">Your group</p>
+                        <h2 class="mt-2 text-xl font-semibold">{{ $participant->group_size }} spots in one checkout</h2>
+                        <p class="mt-2 text-sm leading-6 text-slate-600">You manage the whole group. Named guests do not need FinACourt accounts; only your purchaser seat can earn loyalty.</p>
+                        <div class="mt-5 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                            @foreach ($seats as $seat)
+                                <div class="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                                    <div><span class="font-semibold">{{ $seat->is_purchaser ? 'You' : $seat->guest_name }}</span><span class="ml-2 text-slate-500">Seat {{ $seat->seat_number }}</span></div>
+                                    <span class="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">{{ $seat->status->label() }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 @if ($session->loyalty_eligible)
-                    <div class="rounded-3xl border border-violet-200 bg-violet-50 p-6">
+                    <div class="open-play-loyalty-panel rounded-3xl border border-violet-200 bg-violet-50 p-6">
                         <p class="eyebrow text-violet-700">Open Play loyalty</p>
                         <h2 class="mt-2 text-xl font-semibold">Separate stamps for group sessions</h2>
                         <p class="mt-3 text-sm leading-6 text-slate-700">{{ $loyaltyBalance['stamps'] }} stamps earned · {{ $loyaltyBalance['rewards_available'] }} rewards ready. A stamp is awarded only after this online-paid session ends, you are checked in, and the owner completes the session. One stamp per venue-local day.</p>
@@ -114,23 +131,23 @@
                     <dl class="mt-4 space-y-3 text-sm">
                         <div class="flex justify-between">
                             <dt class="text-slate-500">Session</dt>
-                            <dd>₱{{ $participant->amount }}</dd>
+                            <dd>₱{{ number_format((float) $participant->amount, 2) }}</dd>
                         </div>
 
                         @if ($isPayAtVenue)
                             <div class="rounded-xl bg-court-50 px-3 py-2 text-xs leading-5 text-court-800">No FinACourt service fee applies when you pay the venue directly.</div>
                             <div class="flex justify-between border-t pt-3 font-semibold">
                                 <dt>{{ $paymentRecorded ? 'Paid at venue' : 'Pay at venue' }}</dt>
-                                <dd>₱{{ $participant->amount }}</dd>
+                                <dd>₱{{ number_format((float) $participant->amount, 2) }}</dd>
                             </div>
                         @else
                             <div class="flex justify-between">
                                 <dt class="text-slate-500">Service fee</dt>
-                                <dd>₱{{ $participant->service_fee }}</dd>
+                                <dd>₱{{ number_format((float) $participant->service_fee, 2) }}</dd>
                             </div>
                             <div class="flex justify-between border-t pt-3 font-semibold">
                                 <dt>Total</dt>
-                                <dd>₱{{ $participant->total_paid }}</dd>
+                                <dd>₱{{ number_format((float) $participant->total_paid, 2) }}</dd>
                             </div>
                         @endif
                     </dl>
@@ -143,7 +160,10 @@
                         <h2 class="font-semibold">Need to cancel?</h2>
                         <p class="mt-2 text-xs leading-5 text-slate-500">Refund eligibility ends {{ $session->cancellation_cutoff_at->setTimezone($session->timezone)->format('M j, g:i A') }}.</p>
                         <input name="reason" maxlength="500" placeholder="Reason (optional)" class="mt-4 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                        <button class="mt-3 w-full rounded-xl border border-red-200 px-3 py-2.5 text-sm font-semibold text-red-700">Cancel my spot</button>
+                        @if($participant->group_size > 1 && $participant->status->value === 'confirmed')
+                            <label class="mt-3 block text-xs font-semibold text-slate-600">Seat to cancel<select name="seat" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm">@foreach($seats->whereIn('status', [\App\Enums\OpenPlayParticipantStatus::Confirmed, \App\Enums\OpenPlayParticipantStatus::PendingPayment]) as $seat)<option value="{{ $seat->id }}">{{ $seat->is_purchaser ? 'Your seat' : $seat->guest_name }}</option>@endforeach</select></label>
+                        @endif
+                        <button class="mt-3 w-full rounded-xl border border-red-200 px-3 py-2.5 text-sm font-semibold text-red-700">{{ $participant->group_size > 1 && $participant->status->value === 'pending_payment' ? 'Cancel group checkout' : 'Cancel selected spot' }}</button>
                     </form>
                 @endif
             </aside>

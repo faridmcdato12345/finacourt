@@ -11,6 +11,7 @@ use App\Enums\OpenPlayVisibility;
 use App\Enums\OwnerSettlementEntryType;
 use App\Enums\PaymentMode;
 use App\Enums\PaymentStatus;
+use App\Enums\RefundRequestStatus;
 use App\Models\CourtResource;
 use App\Models\Membership;
 use App\Models\OpenPlay;
@@ -19,6 +20,7 @@ use App\Models\OwnerSettlementEntry;
 use App\Models\OperatingHour;
 use App\Models\Organization;
 use App\Models\Payment;
+use App\Models\RefundRequest;
 use App\Models\PlatformServiceFeeRule;
 use App\Models\Sport;
 use App\Models\User;
@@ -960,6 +962,144 @@ class OpenPlayFlowTest extends TestCase
     }
 
     /** @param array<string, mixed> $overrides */
+    public function test_purchaser_can_hold_up_to_four_named_open_play_seats_in_one_online_checkout(): void
+    {
+        $provider = $this->installProvider();
+        [, , $resource] = $this->setupInventory();
+        $session = $this->createSession($resource, ['capacity' => 6, 'price_per_player' => '150.00']);
+        $player = User::factory()->create(['name' => 'Purchaser']);
+
+        $request = $this->joinRequest([
+            'seat_count' => 3,
+            'guest_names' => ['Alex Guest', 'Bea Guest'],
+            'payment_option' => 'online',
+        ]);
+        $result = app(\App\OpenPlays\JoinOpenPlay::class)->handle($session, $player, $request);
+
+        $root = $result['participant']->refresh();
+        $this->assertSame(3, $root->group_size);
+        $this->assertTrue($root->is_purchaser);
+        $this->assertSame('450.00', $root->amount);
+        $this->assertSame(2, $root->guestSeats()->count());
+        $this->assertSame(['Alex Guest', 'Bea Guest'], $root->guestSeats()->pluck('guest_name')->all());
+        $this->assertSame(3, OpenPlayParticipant::query()->where('open_play_id', $session->getKey())->count());
+        $this->assertSame($root->total_paid, $result['payment']->amount);
+        $this->assertSame(3, app(\App\OpenPlays\OpenPlayCapacity::class)->occupiedLocked($session));
+        $this->assertSame($provider->key(), $result['payment']->provider);
+    }
+
+    public function test_group_open_play_payment_confirms_every_named_seat_but_not_guest_loyalty(): void
+    {
+        $provider = $this->installProvider();
+        [, , $resource] = $this->setupInventory();
+        $session = $this->createSession($resource, ['capacity' => 6, 'loyalty_eligible' => true]);
+        $player = User::factory()->create();
+        $request = $this->joinRequest(['seat_count' => 2, 'guest_names' => ['Guest One'], 'payment_option' => 'online']);
+        $result = app(\App\OpenPlays\JoinOpenPlay::class)->handle($session, $player, $request);
+
+        $this->postWebhook($provider, $this->event($result['payment'], PaymentStatus::Paid, 'group-paid-1'))->assertOk();
+        $root = $result['participant']->refresh();
+        $guest = $root->guestSeats()->sole();
+        $this->assertSame(OpenPlayParticipantStatus::Confirmed, $root->status);
+        $this->assertSame(OpenPlayParticipantStatus::Confirmed, $guest->status);
+        $this->assertSame(PaymentStatus::Paid, $guest->payment_status);
+        $this->assertNull($guest->user_id);
+        $this->assertFalse(app(\App\OpenPlays\OpenPlayLoyalty::class)->award($guest));
+    }
+
+    public function test_group_open_play_rejects_pay_at_venue(): void
+    {
+        $this->installProvider();
+        [, , $resource] = $this->setupInventory();
+        $session = $this->createSession($resource, ['capacity' => 2]);
+        $player = User::factory()->create();
+
+        $this->expectException(ValidationException::class);
+        app(\App\OpenPlays\JoinOpenPlay::class)->handle($session, $player, $this->joinRequest([
+            'seat_count' => 2, 'guest_names' => ['Guest'], 'payment_option' => 'pay_at_venue',
+        ]));
+    }
+
+    public function test_purchaser_can_cancel_one_paid_guest_seat_without_cancelling_the_remaining_group(): void
+    {
+        $provider = $this->installProvider();
+        [, , $resource] = $this->setupInventory();
+        $session = $this->createSession($resource, ['capacity' => 4]);
+        $player = User::factory()->create();
+        $joined = app(\App\OpenPlays\JoinOpenPlay::class)->handle(
+            $session,
+            $player,
+            $this->joinRequest(['seat_count' => 2, 'guest_names' => ['Guest One'], 'payment_option' => 'online']),
+        );
+        $this->postWebhook($provider, $this->event($joined['payment'], PaymentStatus::Paid, 'group-cancel-paid'))->assertOk();
+
+        $root = $joined['participant']->refresh();
+        $guest = $root->guestSeats()->sole();
+        $this->actingAs($player)
+            ->patch(route('player.open-plays.cancel', $session->reference), ['seat' => $guest->getKey(), 'reason' => 'Guest cannot attend'])
+            ->assertRedirect();
+
+        $this->assertSame(OpenPlayParticipantStatus::Confirmed, $root->refresh()->status);
+        $this->assertSame(OpenPlayParticipantStatus::Cancelled, $guest->refresh()->status);
+        $this->assertTrue($guest->refund_eligible);
+        $this->assertSame(PaymentStatus::Paid, $joined['payment']->refresh()->status);
+        $this->assertDatabaseHas('refund_requests', [
+            'open_play_participant_id' => $guest->getKey(),
+            'payment_id' => $joined['payment']->getKey(),
+            'status' => RefundRequestStatus::Requested->value,
+        ]);
+    }
+
+    public function test_a_group_seat_refund_only_refunds_that_named_seat_and_keeps_the_group_payment_paid(): void
+    {
+        $provider = $this->installProvider();
+        [, , $resource] = $this->setupInventory();
+        $session = $this->createSession($resource, ['capacity' => 6]);
+        $player = User::factory()->create();
+        $joined = app(\App\OpenPlays\JoinOpenPlay::class)->handle(
+            $session,
+            $player,
+            $this->joinRequest(['seat_count' => 2, 'guest_names' => ['Guest One'], 'payment_option' => 'online']),
+        );
+        $this->postWebhook($provider, $this->event($joined['payment'], PaymentStatus::Paid, 'group-refund-paid'))->assertOk();
+
+        $root = $joined['participant']->refresh();
+        $guest = $root->guestSeats()->sole();
+        $guest->update(['status' => OpenPlayParticipantStatus::Cancelled, 'refund_eligible' => true]);
+        $refund = RefundRequest::query()->create([
+            'organization_id' => $session->organization_id,
+            'booking_id' => null,
+            'open_play_participant_id' => $guest->getKey(),
+            'payment_id' => $joined['payment']->getKey(),
+            'reference' => 'RFD-'.str()->ulid(),
+            'status' => RefundRequestStatus::Requested,
+            'amount' => $guest->unit_total,
+            'currency' => 'PHP',
+            'reason' => 'Guest cannot attend.',
+            'requested_by_user_id' => $player->getKey(),
+            'provider' => $provider->key(),
+            'provider_payment_reference' => $joined['payment']->provider_payment_reference,
+            'requested_at' => now(),
+        ]);
+
+        app(\App\Refunds\ApplyRefundUpdate::class)->handle(
+            refundRequestId: $refund->getKey(),
+            target: RefundRequestStatus::Refunded,
+            provider: $provider->key(),
+            providerRefundReference: 'refund-guest-one',
+            providerPaymentReference: $joined['payment']->provider_payment_reference,
+            amount: $guest->unit_total,
+            currency: 'PHP',
+            externalEventId: 'group-seat-refund-one',
+        );
+
+        $this->assertSame(RefundRequestStatus::Refunded, $refund->refresh()->status);
+        $this->assertSame(PaymentStatus::Refunded, $guest->refresh()->payment_status);
+        $this->assertSame(PaymentStatus::Paid, $joined['payment']->refresh()->status);
+        $this->assertSame($guest->unit_total, $joined['payment']->refunded_amount);
+        $this->assertSame(PaymentStatus::Paid, $root->refresh()->payment_status);
+    }
+
     private function createSession(CourtResource $resource, array $overrides = [], string $startTime = '09:00', string $endTime = '10:00'): OpenPlay
     {
         $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $this->futureDate().' '.$startTime, 'Asia/Manila')->utc();
@@ -1059,6 +1199,16 @@ class OpenPlayFlowTest extends TestCase
     private function futureDate(): string
     {
         return now('Asia/Manila')->addDays(7)->toDateString();
+    }
+
+    /** @param array<string, mixed> $input */
+    private function joinRequest(array $input): Request
+    {
+        $request = Request::create('/open-play/join', 'POST', $input);
+        $request->setLaravelSession(app('session')->driver());
+        $request->session()->start();
+
+        return $request;
     }
 }
 

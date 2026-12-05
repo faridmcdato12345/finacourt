@@ -71,6 +71,7 @@ class OpenPlayController extends Controller
         $analytics->recordOpenPlayViewed($request, $session);
         $participant = $request->user()?->openPlayParticipations()
             ->where('open_play_id', $session->getKey())
+            ->whereNull('group_root_participant_id')
             ->with(['payment', 'payments'])
             ->first();
 
@@ -81,6 +82,7 @@ class OpenPlayController extends Controller
                 ? $loyalty->balance($session->venue, $request->user()->getKey())
                 : null,
             'price' => $fees->quote($session->price_per_player, 'PHP'),
+            'maxGroupSeats' => min(4, max(1, $session->capacity - $session->confirmed_count - $session->active_hold_count)),
             'seo' => [
                 'title' => $session->title.' at '.$session->venue->name,
                 'description' => str($session->description ?: "Join {$session->sport->name} Open Play at {$session->venue->name}.")->limit(155)->toString(),

@@ -926,6 +926,37 @@ html[data-theme='dark'] :is(.text-blue-700, .text-emerald-800) {
     color: #93c5fd;
 }
 
+/* Open Play loyalty uses a pale violet reward card in the light theme. Keep the
+ * reward hierarchy in dark mode, but never leave light text on a pale surface. */
+html[data-theme='dark'] .open-play-loyalty-panel {
+    border-color: #5d4a9b;
+    background: linear-gradient(135deg, #1e1740 0%, #171332 100%);
+    color: #f5f3ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-900, .text-slate-800) {
+    color: #faf5ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-slate-700, .text-slate-600, .text-slate-500) {
+    color: #ddd6fe;
+}
+
+html[data-theme='dark'] .open-play-loyalty-panel :is(.text-violet-700, .text-violet-800, .text-violet-900) {
+    color: #d8b4fe;
+}
+
+html[data-theme='dark'] .open-play-loyalty-card,
+html[data-theme='dark'] .open-play-loyalty-chip {
+    border-color: #514184;
+    background-color: #29214f;
+    color: #f5f3ff;
+}
+
+html[data-theme='dark'] .open-play-loyalty-reward {
+    background-color: #211a43;
+}
+
 html[data-theme='dark'] [class~='hover:bg-slate-100']:hover {
     background-color: #122f42;
 }

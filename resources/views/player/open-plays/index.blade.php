@@ -12,20 +12,20 @@
     </div>
 
     @if($loyaltyCards->isNotEmpty())
-        <section class="mt-9 rounded-3xl border border-violet-200 bg-violet-50 p-5 sm:p-7">
+        <section class="open-play-loyalty-panel mt-9 rounded-3xl border border-violet-200 bg-violet-50 p-5 sm:p-7">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <p class="eyebrow text-violet-700">Open Play loyalty</p>
                     <h2 class="mt-2 text-2xl font-semibold">Your group-play rewards</h2>
                     <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Stamps are awarded after an eligible online-paid session ends, you check in, and the organizer completes it. One stamp is possible per venue-local day.</p>
                 </div>
-                <span class="w-fit rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-violet-800 shadow-sm">Open Play only</span>
+                <span class="open-play-loyalty-chip w-fit rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-violet-800 shadow-sm">Open Play only</span>
             </div>
 
             <div class="mt-5 grid gap-4 lg:grid-cols-2">
                 @foreach($loyaltyCards as $card)
                     @php($balance = $card['balance'])
-                    <article class="rounded-2xl border border-white bg-white p-5 shadow-sm">
+                    <article class="open-play-loyalty-card rounded-2xl border border-white bg-white p-5 shadow-sm">
                         <div class="flex items-start justify-between gap-4">
                             <div>
                                 <p class="text-sm font-semibold text-slate-900">{{ $card['venue']->name }}</p>
@@ -37,7 +37,7 @@
                                 <span class="rounded-full bg-court-50 px-3 py-1 text-xs font-semibold text-court-800">{{ $balance['stamps_needed'] }} to go</span>
                             @endif
                         </div>
-                        <div class="mt-4 rounded-xl bg-violet-50 px-4 py-3">
+                        <div class="open-play-loyalty-reward mt-4 rounded-xl bg-violet-50 px-4 py-3">
                             <p class="text-xs font-semibold uppercase tracking-wide text-violet-700">Next Open Play reward</p>
                             <p class="mt-1 text-lg font-semibold text-slate-900">{{ number_format((float) $balance['discount_percent'], 2) }}% off <span class="text-sm font-normal text-slate-600">up to ₱{{ number_format((float) $balance['discount_cap'], 2) }}</span></p>
                             <p class="mt-2 text-xs text-slate-600">{{ $balance['rewards_available'] > 0 ? 'Your next eligible session can start progress toward another reward.' : $balance['stamps_needed'].' more qualifying '.\Illuminate\Support\Str::plural('session', $balance['stamps_needed']).' to unlock it.' }}</p>

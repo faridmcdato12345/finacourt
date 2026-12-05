@@ -25,6 +25,7 @@ class OpenPlayController extends Controller
     public function index(Request $request, OpenPlayLoyalty $loyalty): View
     {
         $participations = $request->user()->openPlayParticipations()
+            ->whereNull('group_root_participant_id')
             ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.resources:id,name', 'openPlay.sport:id,name', 'payment'])
             ->where(function ($query): void {
                 $query->whereNot('status', OpenPlayParticipantStatus::Expired)
@@ -53,6 +54,7 @@ class OpenPlayController extends Controller
         // loyalty separate and avoids showing a reward card for unrelated
         // venues.
         $loyaltyVenues = $request->user()->openPlayParticipations()
+            ->whereNull('group_root_participant_id')
             ->whereHas('openPlay', fn ($query) => $query->where('loyalty_eligible', true))
             ->with('openPlay.venue:id,name,slug')
             ->get()
@@ -85,8 +87,9 @@ class OpenPlayController extends Controller
     public function show(Request $request, string $reference, OpenPlayLoyalty $loyalty): View
     {
         $participant = $request->user()->openPlayParticipations()
+            ->whereNull('group_root_participant_id')
             ->whereHas('openPlay', fn ($query) => $query->where('reference', $reference))
-            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.resources:id,name', 'openPlay.sport:id,name', 'payment', 'payments'])
+            ->with(['openPlay.venue:id,name,slug,city,province', 'openPlay.resource:id,name', 'openPlay.resources:id,name', 'openPlay.sport:id,name', 'payment', 'payments', 'guestSeats'])
             ->firstOrFail();
 
         return view('player.open-plays.show', [
@@ -112,7 +115,12 @@ class OpenPlayController extends Controller
         // Browser UI always sends an explicit choice. Treat an absent value as
         // online so an old bookmarked form cannot accidentally turn into a
         // pay-at-venue reservation.
-        $request->validate(['payment_option' => ['nullable', 'in:online,pay_at_venue']]);
+        $request->validate([
+            'payment_option' => ['nullable', 'in:online,pay_at_venue'],
+            'seat_count' => ['nullable', 'integer', 'min:1', 'max:4'],
+            'guest_names' => ['nullable', 'array', 'max:3'],
+            'guest_names.*' => ['nullable', 'string', 'max:120'],
+        ]);
         $session = OpenPlay::query()->where('reference', $reference)->firstOrFail();
         $result = $join->handle($session, $request->user(), $request);
 
@@ -174,9 +182,17 @@ class OpenPlayController extends Controller
 
     public function cancel(Request $request, string $reference, CancelOpenPlayParticipation $cancel): RedirectResponse
     {
-        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+            'seat' => ['nullable', 'integer', 'min:1'],
+        ]);
         $session = OpenPlay::query()->where('reference', $reference)->firstOrFail();
-        $participant = $cancel->handle($session, $request->user(), $validated['reason'] ?? null);
+        $participant = $cancel->handle(
+            $session,
+            $request->user(),
+            $validated['reason'] ?? null,
+            isset($validated['seat']) ? (int) $validated['seat'] : null,
+        );
 
         $message = $participant->refund_eligible
             ? 'Your spot was cancelled. The payment is awaiting a real external refund; FinACourt has not marked it refunded yet.'
@@ -198,6 +214,7 @@ class OpenPlayController extends Controller
     private function playerParticipant(Request $request, string $reference): \App\Models\OpenPlayParticipant
     {
         return $request->user()->openPlayParticipations()
+            ->whereNull('group_root_participant_id')
             ->whereHas('openPlay', fn ($query) => $query->where('reference', $reference))
             ->with('payment')
             ->firstOrFail();
