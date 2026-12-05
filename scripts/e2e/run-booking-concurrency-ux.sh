@@ -23,7 +23,17 @@ cleanup() {
     docker rm -f "$e2e_container" >/dev/null 2>&1 || true
 
     if [ -n "$hot_backup" ] && [ -f "$hot_backup" ]; then
-        mv "$hot_backup" "$hot_file"
+        # A local Vite server can have created public/hot as root through a
+        # Docker container. Moving that root-owned backup out of /tmp fails
+        # under the sticky-bit rules, which used to turn an otherwise passing
+        # browser suite into a failed CI command. Copying restores the file
+        # without requiring ownership of the temporary source; failure here
+        # must never hide the test result.
+        if ! cp "$hot_backup" "$hot_file"; then
+            echo "Warning: could not restore $hot_file from $hot_backup." >&2
+        fi
+
+        rm -f "$hot_backup" >/dev/null 2>&1 || true
     fi
 }
 trap cleanup EXIT INT TERM
