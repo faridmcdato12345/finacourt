@@ -5,8 +5,8 @@
         <div class="page-shell grid gap-12 py-16 sm:py-20 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:py-24">
             <div class="max-w-3xl">
                 <p class="text-xs font-semibold uppercase tracking-[0.18em] text-court-300">Court booking software for Philippine sports venues</p>
-                <h1 class="mt-5 text-4xl font-bold tracking-[-0.04em] sm:text-5xl lg:text-6xl">Court Booking Software That Helps You <span class="text-court-300">Get More Players</span></h1>
-                <p class="mt-6 max-w-2xl text-base leading-7 text-court-100/80 sm:text-lg">Manage reservations, get discovered by players, fill empty court hours, bring customers back, and understand what actually generates bookings.</p>
+                <h1 class="mt-5 text-4xl font-bold tracking-[-0.04em] sm:text-5xl lg:text-6xl">Run your venue. Fill your courts. <span class="text-court-300">Keep players coming back.</span></h1>
+                <p class="mt-6 max-w-2xl text-base leading-7 text-court-100/80 sm:text-lg">Manage court reservations and group sessions, get discovered by players, fill quiet hours, reward repeat play, and understand what brings bookings back.</p>
                 <p class="mt-4 max-w-2xl text-sm leading-6 text-court-100/65">FinACourt is a sports court booking, marketplace, and growth platform built for venue owners in the Philippines.</p>
                 <div class="mt-8 flex flex-col gap-3 sm:flex-row">
                     <a href="{{ route('register') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-semibold text-court-900 shadow-lg shadow-black/10 hover:bg-court-50">List your courts @include('marketplace.partials.icon', ['name' => 'arrow-right', 'class' => 'size-4'])</a>
@@ -32,7 +32,7 @@
                 <div class="absolute -inset-12 rounded-full bg-court-500/15 blur-3xl" aria-hidden="true"></div>
                 <div class="relative overflow-hidden rounded-3xl border border-white/15 bg-white/10 p-5 shadow-2xl backdrop-blur sm:p-7">
                     <div class="flex items-center justify-between gap-4">
-                        <div><p class="text-xs font-semibold uppercase tracking-widest text-court-300">FinACourt growth view</p><h2 class="mt-1 text-xl font-semibold">From player search to repeat booking</h2></div>
+                        <div><p class="text-xs font-semibold uppercase tracking-widest text-court-300">FinACourt owner workspace</p><h2 class="mt-1 text-xl font-semibold">From open court to repeat player</h2></div>
                         <span class="grid size-11 shrink-0 place-items-center rounded-2xl bg-court-300 text-court-950">@include('marketplace.partials.icon', ['name' => 'search', 'class' => 'size-5'])</span>
                     </div>
                     <div class="mt-6 space-y-3" aria-label="Illustration of the FinACourt growth path">
@@ -44,6 +44,9 @@
                         </div>
                         <div class="rounded-2xl border border-white/10 bg-court-950/35 p-4">
                             <div class="flex items-start gap-3"><span class="grid size-9 shrink-0 place-items-center rounded-xl bg-court-300/15 text-court-300">@include('marketplace.partials.icon', ['name' => 'share', 'class' => 'size-4'])</span><div><p class="text-sm font-semibold text-white">Know what led to the booking</p><p class="mt-1 text-xs leading-5 text-court-100/65">Connect confirmed bookings to FinACourt search, deals, Google, social, QR codes, or shared links when a clear source exists.</p></div></div>
+                        </div>
+                        <div class="rounded-2xl border border-white/10 bg-court-950/35 p-4">
+                            <div class="flex items-start gap-3"><span class="grid size-9 shrink-0 place-items-center rounded-xl bg-court-300/15 text-court-300">@include('marketplace.partials.icon', ['name' => 'user', 'class' => 'size-4'])</span><div><p class="text-sm font-semibold text-white">Run group play and reward return visits</p><p class="mt-1 text-xs leading-5 text-court-100/65">Publish Open Play sessions, manage attendance, and choose whether loyalty applies.</p></div></div>
                         </div>
                     </div>
                     <p class="mt-4 text-xs leading-5 text-court-100/60">Product preview — your account shows real venue activity, not sample results.</p>
@@ -65,14 +68,14 @@
             <div class="max-w-3xl">
                 <p class="eyebrow">More than a booking calendar</p>
                 <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em] sm:text-4xl">Most court software helps manage bookings. FinACourt also helps create more of them.</h2>
-                <p class="mt-4 leading-7 text-slate-600">Use one court reservation system for the day-to-day work, then use real marketplace activity to decide how to reach players, recover open hours, and encourage repeat bookings.</p>
+                <p class="mt-4 leading-7 text-slate-600">Use one workspace for day-to-day court operations, Open Play, customer retention, and the marketplace activity that helps you decide what to do next.</p>
             </div>
             <div class="mt-10 grid gap-5 lg:grid-cols-2">
                 <article class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Manage the venue</p>
                     <h3 class="mt-3 text-xl font-semibold">Court booking essentials</h3>
                     <ul class="mt-5 grid gap-3 text-sm leading-6 text-slate-600 sm:grid-cols-2">
-                        @foreach (['Court schedules and availability', 'Online reservations', 'Rates and promotions', 'Payment and booking status'] as $item)
+                        @foreach (['Court schedules and availability', 'Online and pay-at-venue reservations', 'Rates, promotions, and loyalty', 'Bookings, payments, and refunds', 'Team and staff access', 'Emergency closures and planned blocks'] as $item)
                             <li class="flex gap-2"><span class="text-court-600">✓</span><span>{{ $item }}</span></li>
                         @endforeach
                     </ul>
@@ -81,7 +84,7 @@
                     <p class="text-xs font-semibold uppercase tracking-[0.16em] text-court-300">Grow demand</p>
                     <h3 class="mt-3 text-xl font-semibold">Tools that help create booking opportunities</h3>
                     <ul class="mt-5 grid gap-3 text-sm leading-6 text-court-100/75 sm:grid-cols-2">
-                        @foreach (['Marketplace discovery', 'Grouped player demand signals', 'Empty-hour promotions', 'Reactivation and booking sources'] as $item)
+                        @foreach (['Marketplace discovery', 'Grouped player-demand signals', 'Owner-controlled promotions', 'Open Play group sessions', 'Private customer offers and win-back', 'Booking-source analytics'] as $item)
                             <li class="flex gap-2"><span class="text-court-300">✓</span><span>{{ $item }}</span></li>
                         @endforeach
                     </ul>
@@ -141,13 +144,14 @@
         <div class="max-w-3xl">
             <p class="eyebrow">The FinACourt growth loop</p>
             <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em] sm:text-4xl">See demand. Fill open hours. Bring players back.</h2>
-            <p class="mt-4 leading-7 text-slate-600">Use real search, booking, and customer activity to choose a simple next step. You stay in control of every deal and message.</p>
+                <p class="mt-4 leading-7 text-slate-600">Use real search, booking, and customer activity to choose a simple next step. You stay in control of every deal, loyalty term, group session, and customer message.</p>
         </div>
         @php
             $growthBenefits = [
                 ['search', 'See what players are looking for', 'See which sports, places, days, and times people searched for, including when they found no venue or no open court.', 'You see grouped totals, not player names or private search histories.'],
                 ['clock', 'Turn open hours into bookable deals', 'Find open times coming up soon and create last-minute or slower-hour deals without changing your regular prices.', 'You approve every deal and discount before players see it.'],
-                ['calendar', 'Bring past players back', 'Find customers who booked with you before but have not returned recently, then send a respectful invitation to book again.', 'Only eligible past customers who agreed to messages can receive it.'],
+                ['user', 'Run Open Play group sessions', 'Turn one or more compatible courts into a shared session where players reserve and pay for individual spots.', 'You choose the courts, capacity, player price, session rules, and who can operate attendance.'],
+                ['calendar', 'Reward repeat play and bring players back', 'Offer venue-controlled loyalty rewards and private return offers for players who have already completed a booking with you.', 'Loyalty and comeback messaging are optional, consent-aware, and stay venue-local.'],
                 ['share', 'Know where confirmed bookings came from', 'See whether a booking came from FinACourt search, a deal, Google, social media, a QR code, or a shared link when we can tell.', 'A visit is not counted as booking money unless a qualifying booking follows.'],
                 ['location', 'Help players find and reach your venue', 'Check your photos, opening hours, address, sports, public page, booking link, QR code, and map directions from one simple checklist.', 'Google connection is optional; your public page, QR links, and directions still work without it.'],
                 ['check-circle', 'Get a clear next step', 'See short suggestions, such as creating a deal for a quiet time or repeating a deal that brought bookings before.', 'Suggestions use real activity and never change anything without your approval.'],
@@ -198,11 +202,11 @@
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-wider text-court-300">Bring past players back</p>
                     <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em]">Turn a past visit into another game</h2>
-                    <p class="mt-4 leading-7 text-slate-300">FinACourt shows eligible past-player groups, lets you prepare a one-time in-app message, and reports whether those messages led to another booking.</p>
+                    <p class="mt-4 leading-7 text-slate-300">FinACourt shows eligible past-player groups, lets you prepare a one-time message or owner-enabled automated win-back, and reports whether those invitations led to another booking.</p>
                     <ul class="mt-7 space-y-3 text-sm leading-6 text-slate-300">
                         <li class="flex gap-3"><span class="mt-1 text-court-300">✓</span><span>Only people who previously completed a booking with your venue are considered.</span></li>
                         <li class="flex gap-3"><span class="mt-1 text-court-300">✓</span><span>Players who did not agree to receive messages are left out.</span></li>
-                        <li class="flex gap-3"><span class="mt-1 text-court-300">✓</span><span>You review and send the message; FinACourt does not start a campaign by itself.</span></li>
+                        <li class="flex gap-3"><span class="mt-1 text-court-300">✓</span><span>You control one-time sends and can pause or resume automation. Safeguards prevent duplicate outreach for the same inactivity cycle.</span></li>
                     </ul>
                 </div>
                 @include('marketplace.partials.product-screenshot', [
@@ -269,10 +273,10 @@
             <div>
                 <p class="eyebrow">Court and venue management</p>
                 <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em]">Everything you need to manage court bookings</h2>
-                <p class="mt-4 leading-7 text-slate-600">Growth brings players in. The owner workspace helps you manage reservations, court schedules, availability, pricing, payments, customers, and venue earnings in one place.</p>
+                <p class="mt-4 leading-7 text-slate-600">Growth brings players in. The owner workspace helps you manage reservations, Open Play, court schedules, availability, pricing, payments, customers, staff, and venue earnings in one place.</p>
             </div>
             <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                @foreach (['Venue and court management', 'Live court availability', 'Opening hours and blocks', 'Court rates and promotions', 'Reservations and payment status', 'Customers and court earnings'] as $item)
+                @foreach (['Venue and court management', 'Live court availability', 'Opening hours and blocks', 'Court rates and promotions', 'Reservations and payment status', 'Open Play sessions', 'Loyalty and customer offers', 'Team and staff access', 'Emergency closures and court earnings'] as $item)
                     <li class="app-card flex items-center gap-3 p-4 text-sm font-semibold text-slate-800">@include('marketplace.partials.icon', ['name' => 'check-circle', 'class' => 'size-5 shrink-0 text-court-600']) {{ $item }}</li>
                 @endforeach
             </ul>
@@ -328,7 +332,7 @@
         <div class="page-shell py-14 sm:py-16">
             <div class="max-w-3xl">
                 <p class="text-xs font-semibold uppercase tracking-[0.18em] text-court-300">You stay in control</p>
-                <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em]">Your venue. Your prices. Your decisions.</h2>
+                <h2 class="mt-3 text-3xl font-bold tracking-[-0.03em]">Your venue. Your rules. Your decisions.</h2>
                 <p class="mt-4 leading-7 text-court-100/75">FinACourt can point out opportunities, but it does not quietly change the settings that matter to your business.</p>
             </div>
             <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -336,7 +340,10 @@
                     ['Your schedule', 'You choose when each court can be booked.'],
                     ['Your regular prices', 'Players cannot replace server-checked prices from their browser.'],
                     ['Your deals', 'You choose the court, time, and discount before publishing.'],
-                    ['Your customer messages', 'You review and send; consent and cooling-off rules still apply.'],
+                    ['Your Open Play', 'You choose the courts, player price, capacity, rules, and staff access for each group session.'],
+                    ['Your loyalty', 'You can activate or pause rewards and choose the stamps, discount, and cap.'],
+                    ['Your customer messages', 'You choose one-time sends or control the automation; consent and cooling-off rules still apply.'],
+                    ['Your closures', 'You decide when a court is unavailable and review the affected booking and refund work.'],
                     ['Your earnings', 'See what is pending and available, and request available earnings when you need them.'],
                 ] as [$title, $description])
                     <div class="rounded-2xl border border-white/10 bg-white/5 p-5"><p class="font-semibold">{{ $title }}</p><p class="mt-2 text-sm leading-6 text-court-100/65">{{ $description }}</p></div>

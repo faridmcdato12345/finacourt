@@ -30,8 +30,8 @@ class OwnerAcquisitionLandingTest extends TestCase
             ->assertHeader('X-PWA-Cache', 'public-short')
             ->assertSee('<h1', false)
             ->assertSee('<title>Court Booking Software for Sports Venue Owners Philippines | FinACourt</title>', false)
-            ->assertSee('Court Booking Software That Helps You')
-            ->assertSee('Get More Players')
+            ->assertSee('Run your venue. Fill your courts.')
+            ->assertSee('Keep players coming back.')
             ->assertSee('FinACourt is a sports court booking, marketplace, and growth platform built for venue owners in the Philippines.')
             ->assertSee(route('marketplace.for-owners'), false)
             ->assertSee(route('marketplace.pricing'), false)
@@ -48,6 +48,8 @@ class OwnerAcquisitionLandingTest extends TestCase
             ->assertSee('Get discovered by players looking for a court')
             ->assertSee('See what players are looking for')
             ->assertSee('Turn open hours into bookable deals')
+            ->assertSee('Run Open Play group sessions')
+            ->assertSee('Reward repeat play and bring players back')
             ->assertSee('Know where confirmed bookings came from')
             ->assertSee('Bring past players back')
             ->assertSee('Turn Google searches into booking opportunities')
@@ -60,7 +62,10 @@ class OwnerAcquisitionLandingTest extends TestCase
             ->assertSee('Built for sports venues in the Philippines')
             ->assertSee('Add another way for players to find you')
             ->assertSee('You do not have to set up everything alone')
-            ->assertSee('Your venue. Your prices. Your decisions.')
+            ->assertSee('Your venue. Your rules. Your decisions.')
+            ->assertSee('Your Open Play')
+            ->assertSee('Your loyalty')
+            ->assertSee('Your closures')
             ->assertSee('Your earnings')
             ->assertSee('See what is pending and available, and request available earnings when you need them.')
             ->assertSee('Frequently asked questions')
@@ -126,7 +131,7 @@ class OwnerAcquisitionLandingTest extends TestCase
     {
         $response = $this->get(route('marketplace.for-owners'))->assertOk();
         $content = $response->getContent();
-        $description = 'FinACourt is court booking software for Philippine sports venues. Manage reservations, get discovered, fill empty court hours, and track booking sources.';
+        $description = 'FinACourt is court booking software for Philippine sports venues. Manage reservations, Open Play sessions, loyalty, promotions, payouts, and player growth in one owner workspace.';
         $image = asset('assets/demand-intelligence.png');
 
         $response
@@ -142,9 +147,9 @@ class OwnerAcquisitionLandingTest extends TestCase
             ->assertSee('<meta name="twitter:image" content="'.$image.'">', false);
 
         $this->assertSame(1, substr_count($content, '<h1'));
-        $this->assertSame(10, substr_count($content, '<details class="p-5'));
-        $this->assertSame(10, substr_count($content, 'data-details-question'));
-        $this->assertSame(10, substr_count($content, 'data-details-icon'));
+        $this->assertSame(13, substr_count($content, '<details class="p-5'));
+        $this->assertSame(13, substr_count($content, 'data-details-question'));
+        $this->assertSame(13, substr_count($content, 'data-details-icon'));
         $this->assertDoesNotMatchRegularExpression('/<meta[^>]+noindex/i', $content);
 
         $styles = file_get_contents(resource_path('css/app.css'));
@@ -176,7 +181,7 @@ class OwnerAcquisitionLandingTest extends TestCase
         $this->assertArrayNotHasKey('offers', $software);
 
         $faq = $schemas->firstWhere('@type', 'FAQPage');
-        $this->assertCount(10, $faq['mainEntity']);
+        $this->assertCount(13, $faq['mainEntity']);
         $this->assertSame('What is court booking software?', $faq['mainEntity'][0]['name']);
         $this->assertStringContainsString(
             'FinACourt adds marketplace discovery',
