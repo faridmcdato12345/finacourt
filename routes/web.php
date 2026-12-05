@@ -419,6 +419,7 @@ Route::prefix('owner')->name('owner.')->middleware(['auth', 'verified', 'tenant'
         ->name('open-plays.participants.payment');
     Route::post('/open-plays/{openPlay}/live/start', [OwnerOpenPlayController::class, 'startLive'])->name('open-plays.live.start');
     Route::patch('/open-plays/{openPlay}/participants/{participant}/queue', [OwnerOpenPlayController::class, 'queue'])->name('open-plays.participants.queue');
+    Route::get('/open-plays/{openPlay}/live/recommendation', [OwnerOpenPlayController::class, 'recommendation'])->name('open-plays.live.recommendation');
     Route::post('/open-plays/{openPlay}/live/matches', [OwnerOpenPlayController::class, 'startMatch'])->name('open-plays.live.matches.store');
     Route::post('/open-plays/{openPlay}/live/matches/{match}/finish', [OwnerOpenPlayController::class, 'finishMatch'])->name('open-plays.live.matches.finish');
     Route::get('/loyalty', OwnerLoyaltyController::class)->name('loyalty.index');
