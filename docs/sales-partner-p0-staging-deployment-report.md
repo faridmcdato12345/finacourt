@@ -4,7 +4,7 @@ Date: 2026-12-12
 
 ## Status
 
-**P0 STAGING INTEGRATION BLOCKED**
+**STAGING DEPLOYMENT GATE VERIFIED — READY FOR AUTHENTICATED PUSH**
 
 The Sales Partner P0 source candidate has passed its isolated automated
 acceptance. A fast-forward-compatible staging integration has been prepared
@@ -58,8 +58,9 @@ The staging workflow now detects whether the P0 migration is recorded. When it
 is not, it performs these actions **before** starting the new application
 containers and before running `migrate --force`:
 
-1. Creates a restrictive-permission SQL backup under `backups/` using
-   `mysqldump --single-transaction --routines --events`.
+1. Creates a restrictive-permission SQL backup outside the Git checkout at
+   `$HOME/backups/finacourt-staging/` using `mysqldump --single-transaction
+   --routines --events`.
 2. Confirms the archive is non-empty, validates it with `gzip -t`, and records
    its SHA-256 checksum.
 3. Runs `php artisan sales-partners:commission-rule-conflicts` from the
@@ -84,19 +85,44 @@ deployment. They were not run from this workspace:
 - app, web/proxy/TLS, queue worker, scheduler, and mail-sandbox health;
 - target staging smoke tests and founder manual workflow.
 
-## Exact blocker
+## Final deployment-gate verification
 
-The authorized non-force push to `origin/staging` could not authenticate:
+The following checks were run locally against the deployment-only diff on
+2026-12-12. They used no staging or production connection.
+
+| Check | Result |
+| --- | --- |
+| Workflow YAML parse | Passed with PyYAML |
+| Remote Bash payload syntax | Passed with `bash -n` |
+| Workflow/shell linter | `actionlint` and `shellcheck` were not installed; YAML parse, Bash syntax, and static gate assertions were used instead |
+| Rendered staging Compose configuration | Passed with disposable environment values and `docker compose config --quiet` |
+| Mocked backup success path | Passed: non-empty gzip archive, `gzip -t`, SHA-256 sidecar, and `0600` archive/sidecar permissions |
+| Mocked dump failure | Passed: `set -Eeuo pipefail` caused the backup pipeline to fail even though gzip could consume an empty stream |
+| Mocked compressor failure | Passed: the backup pipeline failed |
+| Disposable MySQL duplicate-reference preflight | Passed: zero groups allowed; one group blocked; database query failure returned non-zero; no references were emitted |
+| Migration-state guard | Passed: only exact `0` and `1` counts are accepted; query/invalid/unexpected output blocks deployment |
+| Migration failure ordering | Passed: a non-zero migration prevents the service-start step |
+| Deployment concurrency/isolation structure | Passed: non-cancelling `finacourt-staging` Actions concurrency group, staging project name, staging runtime environment, separate Compose volumes, private network, and loopback staging port were verified |
+
+`gzip -t` verifies the compressed archive format only. It is not evidence that
+the SQL dump can be restored. A staging restore rehearsal remains a required
+manual release gate and has not been performed.
+
+## Authentication requirement
+
+The prior authorized non-force push attempt to `origin/staging` could not
+authenticate:
 
 - Git HTTPS has no credential helper, token, or configured credential in this
   execution environment.
 - The available local SSH identity is not accepted by GitHub.
 - Direct SSH access to the staging host is not available from this environment.
 
-No workaround that would expose credentials has been attempted. Connect an
-authorized GitHub account/credential in the execution environment, or have an
-authorized release operator push the reviewed local revision after independently
-reviewing it. Do not provide a personal access token in chat.
+No workaround that would expose credentials has been attempted. The deployment
+gate itself is verified; connect an authorized GitHub account/credential in the
+execution environment, or have an authorized release operator push the reviewed
+local revision after independently reviewing it. Do not provide a personal
+access token in chat.
 
 ## Required staging sequence after the blocker is resolved
 

@@ -32,8 +32,8 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh "$VPS_USER@$VPS_HOST" << 'EOF'
-            set -e
+          ssh "$VPS_USER@$VPS_HOST" 'bash -s' << 'EOF'
+            set -Eeuo pipefail
 
             cd ~/apps/finacourt-staging
 
@@ -47,19 +47,46 @@ jobs:
               -f docker-compose.staging.yml \
               build
 
-            # The Sales Partner P0 migration adds financial-integrity
-            # constraints.  Run its read-only, pre-DDL gates from the newly
-            # built image before replacing the running application.  This
-            # keeps new code from serving against the old schema and leaves a
-            # verified staging-only backup for the migration decision.
-            if ! docker compose \
+            # Read the migration state from MySQL directly. A failed database
+            # query must never be treated as an unapplied migration.
+            if ! p0_migration_rows="$(docker compose \
               --env-file .env.staging \
               -p finacourt-staging \
               -f docker-compose.staging.yml \
-              run --rm --no-deps app php artisan tinker --execute="exit(Illuminate\\Support\\Facades\\DB::table('migrations')->where('migration', '2026_12_06_000001_harden_sales_partner_financial_integrity')->exists() ? 0 : 1);"; then
+              exec -T db sh -lc 'mysql -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM migrations WHERE migration = '\''2026_12_06_000001_harden_sales_partner_financial_integrity'\'';"')"; then
+              echo "Unable to determine the Sales Partner P0 migration state." >&2
+              exit 1
+            fi
+
+            case "$p0_migration_rows" in
+              0)
+                p0_migration_pending=true
+                ;;
+              1)
+                p0_migration_pending=false
+                ;;
+              *)
+                echo "Unexpected Sales Partner P0 migration-row count: $p0_migration_rows" >&2
+                exit 1
+                ;;
+            esac
+
+            # The Sales Partner P0 migration adds financial-integrity
+            # constraints. Stop staging traffic and workers before backup,
+            # preflight, and DDL so old services cannot create conflicting
+            # writes. A migration failure intentionally leaves those services
+            # stopped; do not perform a blind rollback or restore.
+            if [[ "$p0_migration_pending" == true ]]; then
+              docker compose \
+                --env-file .env.staging \
+                -p finacourt-staging \
+                -f docker-compose.staging.yml \
+                stop web app queue scheduler
+
               umask 077
-              mkdir -p backups
-              backup_path="backups/finacourt-staging-pre-sales-partner-p0-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+              backup_directory="$HOME/backups/finacourt-staging"
+              install -d -m 700 "$backup_directory"
+              backup_path="$backup_directory/finacourt-staging-pre-sales-partner-p0-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 
               docker compose \
                 --env-file .env.staging \
@@ -69,8 +96,10 @@ jobs:
                 | gzip -c > "$backup_path"
 
               test -s "$backup_path"
+              chmod 600 "$backup_path"
               gzip -t "$backup_path"
-              sha256sum "$backup_path"
+              sha256sum "$backup_path" > "$backup_path.sha256"
+              chmod 600 "$backup_path.sha256"
 
               docker compose \
                 --env-file .env.staging \
@@ -78,11 +107,24 @@ jobs:
                 -f docker-compose.staging.yml \
                 run --rm --no-deps app php artisan sales-partners:commission-rule-conflicts
 
-              docker compose \
+              if ! duplicate_payout_reference_groups="$(docker compose \
                 --env-file .env.staging \
                 -p finacourt-staging \
                 -f docker-compose.staging.yml \
-                exec -T db sh -lc 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT payment_reference, COUNT(*) AS total FROM partner_payouts WHERE payment_reference IS NOT NULL GROUP BY payment_reference HAVING COUNT(*) > 1;"'
+                exec -T db sh -lc 'mysql -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM (SELECT 1 FROM partner_payouts WHERE payment_reference IS NOT NULL GROUP BY payment_reference HAVING COUNT(*) > 1) AS duplicate_reference_groups;"')"; then
+                echo "Unable to check duplicate payout references." >&2
+                exit 1
+              fi
+
+              if ! [[ "$duplicate_payout_reference_groups" =~ ^[0-9]+$ ]]; then
+                echo "Invalid duplicate payout-reference check result." >&2
+                exit 1
+              fi
+
+              if (( duplicate_payout_reference_groups > 0 )); then
+                echo "Blocked: $duplicate_payout_reference_groups duplicate payout-reference group(s) require financial reconciliation." >&2
+                exit 1
+              fi
             fi
 
             # Apply migrations with the new image before application services
