@@ -1,12 +1,14 @@
 # Sales Partner P0 final verification
 
-Date: 2026-12-11
+Date: 2026-12-12
 
 ## Candidate identity
 
 - Candidate branch: `release/sales-partner-p0`
 - Baseline: `522ea4f97a7a38c0104897ba4c613518191cbd90` (`staging` at isolation time)
-- Candidate form: a P0-only, review-staged working-tree delta on top of that baseline. It has not yet been committed, merged, pushed, deployed, or approved for staging.
+- Reviewed P0 commit: `4eeea542ae49622d8ce7587a473035b3c7eeebda` (`feat(sales-partners): harden activation, attribution and payout integrity`).
+- Local staging-integration head: `891f1ab` (`chore(staging): gate sales partner migration deployment`), a fast-forward-only continuation of the reviewed P0 commit.
+- Candidate form: committed P0-only source plus a staging workflow safeguard. Neither revision has been pushed to `origin/staging`, deployed, or approved for staging.
 - Source snapshot: `/home/farid/mahkama-sales-partner-p0-snapshots/20261211T000000-sales-partner-isolation-preflight/source-snapshot.tar.gz` (SHA-256 `7e51d21912b23114705f3b8c3261424b76b800533e5fcb6df26e557bd30cb6d4`).
 
 This document records verification only. No merge, push, deployment, production-data access, real payout, charge, or external marketing message was performed.
@@ -39,9 +41,10 @@ Sales Partner commission rules support **fixed PHP activation commissions only**
 
 Percentage references found in the application are pre-existing and separate mechanisms: public/customer promotions, venue loyalty discounts, and platform booking-service fees. They are not Sales Partner compensation, do not calculate partner ledger entries, and do not alter the approved fixed-PHP activation commission policy. Partner commissions are platform obligations; the P0 implementation does not deduct them from court-owner earnings.
 
-## Release candidate readiness — READY FOR AUTHORIZED LOCAL COMMIT
+## Release candidate readiness — READY FOR CONTROLLED STAGING INTEGRATION
 
-The P0 scope is isolated in `release/sales-partner-p0`. Open Play, player
+The P0 scope is isolated in `release/sales-partner-p0` and committed as
+`4eeea542ae49622d8ce7587a473035b3c7eeebda`. Open Play, player
 booking/payment, QR Ph, venue-map, marketplace, PWA/navigation, and general
 styling changes were intentionally excluded. Required P0 additions, including
 the migration, models, commands, concurrency harness, browser test, and
@@ -59,10 +62,24 @@ process after forwarding interruption, before removing only the schema that it
 created. The repaired runner completed the full 18-scenario, 192-assertion
 suite with exit code 0 in 173.18 seconds.
 
-Founder authorization has now been supplied for the reviewed local commit. An
-immutable SHA will be created only after final staged-diff and original-tree
-preservation checks. That commit remains a source-control checkpoint, not a
-staging or production approval.
+The isolated integration workspace is based on `origin/staging` and fast-forwarded
+through the candidate. It adds only a deployment safety gate which, before the
+P0 migration is recorded, creates and validates a staging backup, detects
+duplicate payout references, and runs the commission-rule conflict command.
+This remains a source-control checkpoint, not staging or production approval.
+
+## Controlled staging integration — BLOCKED BEFORE PUSH
+
+`origin/staging` remains at `522ea4f97a7a38c0104897ba4c613518191cbd90`.
+The authorized non-force push was attempted from the clean integration
+workspace but this execution environment has neither a GitHub HTTPS credential
+nor an accepted GitHub SSH identity. Direct SSH access to the staging host is
+also unavailable to this environment. Therefore no remote branch, database,
+container, queue, scheduler, or application asset has changed.
+
+See [sales-partner-p0-staging-deployment-report.md](sales-partner-p0-staging-deployment-report.md)
+for the exact prepared revision, safeguards, and staging commands that remain
+to be run after authorized GitHub access is available.
 
 ## Controlled staging approval — NOT YET PERFORMED
 
@@ -80,8 +97,10 @@ Production remains prohibited until all of the following are true:
 
 ## Final readiness decision
 
-**P0 RELEASE CANDIDATE READY FOR AUTHORIZED LOCAL COMMIT**
+**P0 STAGING INTEGRATION BLOCKED**
 
-Automated P0 acceptance is passed. No controlled staging or production approval
-is implied by the local commit; the documented staging workflow must be
-completed and signed off before either approval can be claimed.
+Automated P0 acceptance is passed and a clean, fast-forward-compatible staging
+revision is prepared locally. The exact blocker is missing authorized GitHub
+write authentication from this environment; no staging deployment may be
+claimed until that push succeeds and the target-environment checks and founder
+validation are completed.

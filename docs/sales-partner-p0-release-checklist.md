@@ -1,14 +1,16 @@
 # Sales Partner P0 release checklist
 
-Status: **P0-only candidate passed final isolated automated acceptance; local commit authorized, but not approved for staging or production**
-Date: 2026-12-11
+Status: **P0-only candidate passed final isolated automated acceptance; staging integration is prepared locally but blocked before push; not approved for staging or production**
+Date: 2026-12-12
 
 ## Candidate and scope
 
 - Candidate branch: `release/sales-partner-p0`
 - Baseline commit: `522ea4f97a7a38c0104897ba4c613518191cbd90`
-- Current state: P0 is an explicitly staged P0-only delta atop the baseline. The final local commit is authorized after the reviewed diff checks; its immutable SHA must be recorded after commit.
-- Release rule: do not deploy this tree as-is. A local commit does not approve staging or production; follow the controlled staging workflow after the staging integration is separately reviewed.
+- Reviewed P0 candidate commit: `4eeea542ae49622d8ce7587a473035b3c7eeebda`.
+- Prepared staging-integration commit: `891f1ab`, based on `origin/staging` then fast-forwarded through the candidate. It adds only pre-migration backup and financial conflict gates to the staging workflow.
+- Current remote state: `origin/staging` is still `522ea4f97a7a38c0104897ba4c613518191cbd90`; no remote update has occurred.
+- Release rule: a local integration commit does not approve staging or production. Push only with authorized GitHub credentials, then follow the controlled staging workflow.
 
 ### Expected Sales Partner P0 files
 
@@ -84,7 +86,7 @@ Additionally inspect duplicate non-null `partner_payouts.payment_reference` valu
 php artisan optimize:clear
 php artisan migrate --force
 php artisan sales-partners:commission-rule-conflicts
-php artisan sales-partners:activation-reconciliation-report --exit-zero
+php artisan sales-partners:activation-reconciliation-report
 php artisan about --only=environment
 ```
 
@@ -130,7 +132,7 @@ Validate partner activation, lead registration, duplicate dispute, trusted refer
 
 ## Explicit production release gates
 
-- [ ] P0-only immutable candidate committed and reviewed.
+- [x] P0-only immutable candidate committed and reviewed (`4eeea542ae49622d8ce7587a473035b3c7eeebda`).
 - [ ] Clean candidate reproduces automated acceptance and fresh-asset E2E results.
 - [ ] Backup, preflight, migration, and post-migration checks succeed in controlled staging.
 - [ ] Founder/release owner signs off the completed staging checklist.
