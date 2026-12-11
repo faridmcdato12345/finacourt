@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\PartnerAuditEvent;
 use App\Models\PartnerPayout;
 use App\Models\SalesLead;
+use App\Models\SalesPartnerActivationOutcome;
 use App\Models\SalesPartnerProfile;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -63,6 +64,25 @@ class SalesController extends Controller
                     'protection_expires_at' => $lead->protection_expires_at?->toDateString(),
                     'organization' => $lead->organization?->name,
                     'venue' => $lead->venue?->name,
+                ]),
+            'activation_outcomes' => SalesPartnerActivationOutcome::query()
+                ->with(['lead:id,business_name', 'commissionEntry:id,status,amount,currency', 'resolution.resolver:id,name', 'resolution.commissionEntry:id,status,amount,currency'])
+                ->latest('id')->limit(100)->get()->map(fn ($outcome) => [
+                    'id' => $outcome->getKey(),
+                    'lead' => $outcome->lead?->business_name,
+                    'status' => $outcome->status,
+                    'details' => $outcome->details,
+                    'commission_amount' => $outcome->commissionEntry?->amount,
+                    'commission_status' => $outcome->commissionEntry?->status?->value,
+                    'recorded_at' => $outcome->recorded_at?->toIso8601String(),
+                    'resolution' => $outcome->resolution === null ? null : [
+                        'type' => $outcome->resolution->resolution,
+                        'amount' => $outcome->resolution->resolved_amount,
+                        'reason' => $outcome->resolution->reason,
+                        'resolver' => $outcome->resolution->resolver?->name,
+                        'entry_status' => $outcome->resolution->commissionEntry?->status?->value,
+                        'resolved_at' => $outcome->resolution->resolved_at?->toIso8601String(),
+                    ],
                 ]),
             'rules' => CommissionRule::query()->latest()->get()->map(fn ($rule) => [
                 'id' => $rule->getKey(),

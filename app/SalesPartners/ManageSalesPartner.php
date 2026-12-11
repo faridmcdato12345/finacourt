@@ -60,20 +60,26 @@ class ManageSalesPartner
             throw ValidationException::withMessages(['reason' => 'A suspension reason is required.']);
         }
 
-        $from = $profile->status;
-        $profile->update([
-            'status' => $status,
-            'activated_at' => $status === SalesPartnerStatus::Active ? ($profile->activated_at ?? now('UTC')) : $profile->activated_at,
-            'suspended_at' => $status === SalesPartnerStatus::Suspended ? now('UTC') : null,
-            'suspension_reason' => $status === SalesPartnerStatus::Suspended ? $reason : null,
-        ]);
-        $this->audit->record('partner.status_changed', $admin, $profile, metadata: [
-            'from' => $from->value,
-            'to' => $status->value,
-            'reason' => $reason,
-        ]);
+        return DB::transaction(function () use ($profile, $status, $admin, $reason): SalesPartnerProfile {
+            // The status row is the policy boundary for concurrent lead,
+            // registration-attribution, activation, and payout operations.
+            // Refreshing it under a row lock prevents stale status writes.
+            $profile = SalesPartnerProfile::query()->whereKey($profile->getKey())->lockForUpdate()->firstOrFail();
+            $from = $profile->status;
+            $profile->update([
+                'status' => $status,
+                'activated_at' => $status === SalesPartnerStatus::Active ? ($profile->activated_at ?? now('UTC')) : $profile->activated_at,
+                'suspended_at' => $status === SalesPartnerStatus::Suspended ? now('UTC') : null,
+                'suspension_reason' => $status === SalesPartnerStatus::Suspended ? $reason : null,
+            ]);
+            $this->audit->record('partner.status_changed', $admin, $profile, metadata: [
+                'from' => $from->value,
+                'to' => $status->value,
+                'reason' => $reason,
+            ]);
 
-        return $profile->refresh();
+            return $profile->refresh();
+        }, 5);
     }
 
     private function uniqueCode(): string

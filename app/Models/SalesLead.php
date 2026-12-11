@@ -67,6 +67,12 @@ class SalesLead extends Model
         return $this->hasOne(SalesPartnerAttribution::class);
     }
 
+    /** @return HasOne<SalesPartnerActivationOutcome, $this> */
+    public function activationOutcome(): HasOne
+    {
+        return $this->hasOne(SalesPartnerActivationOutcome::class);
+    }
+
     protected function casts(): array
     {
         return [

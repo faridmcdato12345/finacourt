@@ -67,6 +67,7 @@ use App\Http\Controllers\Owner\VisibilityLinkController as OwnerVisibilityLinkCo
 use App\Http\Controllers\Partner\DashboardController as PartnerDashboardController;
 use App\Http\Controllers\Partner\LeadController as PartnerLeadController;
 use App\Http\Controllers\Platform\AnalyticsController as PlatformAnalyticsController;
+use App\Http\Controllers\Platform\ActivationOutcomeResolutionController as PlatformActivationOutcomeResolutionController;
 use App\Http\Controllers\Platform\CommissionEntryController as PlatformCommissionEntryController;
 use App\Http\Controllers\Platform\CommissionRuleController as PlatformCommissionRuleController;
 use App\Http\Controllers\Platform\CourtClosureController as PlatformCourtClosureController;
@@ -647,6 +648,7 @@ Route::prefix('platform')->name('platform.')->middleware(['auth', 'platform.admi
     Route::post('/sales/commission-rules', [PlatformCommissionRuleController::class, 'store'])->name('sales.rules.store');
     Route::patch('/sales/commission-rules/{rule}', [PlatformCommissionRuleController::class, 'update'])->name('sales.rules.update');
     Route::post('/sales/commissions/adjust', [PlatformCommissionEntryController::class, 'adjust'])->name('sales.commissions.adjust');
+    Route::post('/sales/activation-outcomes/{outcome}/resolve', PlatformActivationOutcomeResolutionController::class)->name('sales.activation-outcomes.resolve');
     Route::post('/sales/commissions/{entry}/approve', [PlatformCommissionEntryController::class, 'approve'])->name('sales.commissions.approve');
     Route::post('/sales/commissions/{entry}/reverse', [PlatformCommissionEntryController::class, 'reverse'])->name('sales.commissions.reverse');
     Route::post('/sales/payouts', [PlatformPartnerPayoutController::class, 'store'])->name('sales.payouts.store');

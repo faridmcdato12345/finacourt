@@ -4,7 +4,9 @@
 set -euo pipefail
 
 e2e_port="${E2E_PORT:-8010}"
-e2e_container="finacourt-booking-concurrency-e2e"
+# A caller can override the name when an isolated worktree is tested beside a
+# developer environment. The default remains stable for existing local/CI use.
+e2e_container="${E2E_CONTAINER:-finacourt-booking-concurrency-e2e}"
 e2e_database="court_marketplace_test"
 hot_file="public/hot"
 hot_backup=""
@@ -99,8 +101,14 @@ for attempt in $(seq 1 30); do
     sleep 1
 done
 
+e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2E/sales-partner-p0.spec.js}"
+
+# The default executes the booking and Sales Partner browser regressions. A
+# specific disposable-suite file may be supplied for focused local debugging.
+# These paths are repository-controlled, not user input in the application.
+# shellcheck disable=SC2086
 E2E_BASE_URL="http://127.0.0.1:${e2e_port}" \
 E2E_DB_CHECK=1 \
 E2E_DB_DATABASE="$e2e_database" \
 E2E_DB_COMPOSE_COMMAND='docker compose --profile tools' \
-npx playwright test tests/E2E/booking-concurrency.spec.js "$@"
+npx playwright test $e2e_test_files "$@"
