@@ -8,7 +8,7 @@ Date: 2026-12-12
 - Candidate branch: `release/sales-partner-p0`
 - Baseline commit: `522ea4f97a7a38c0104897ba4c613518191cbd90`
 - Reviewed P0 candidate commit: `4eeea542ae49622d8ce7587a473035b3c7eeebda`.
-- Prepared staging-integration commit: `891f1ab`, based on `origin/staging` then fast-forwarded through the candidate. It adds only pre-migration backup and financial conflict gates to the staging workflow.
+- Prepared staging integration: `891f1ab`, based on `origin/staging` then fast-forwarded through the candidate. It adds only pre-migration backup and financial conflict gates to the staging workflow. Subsequent documentation commits remain on the same fast-forward-only local integration branch.
 - Current remote state: `origin/staging` is still `522ea4f97a7a38c0104897ba4c613518191cbd90`; no remote update has occurred.
 - Release rule: a local integration commit does not approve staging or production. Push only with authorized GitHub credentials, then follow the controlled staging workflow.
 

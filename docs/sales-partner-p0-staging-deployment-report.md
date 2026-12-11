@@ -18,7 +18,8 @@ claims target-environment success.
 | --- | --- | --- |
 | Staging baseline | `522ea4f97a7a38c0104897ba4c613518191cbd90` | Current `origin/staging` at the time of this report |
 | Reviewed P0 candidate | `4eeea542ae49622d8ce7587a473035b3c7eeebda` | Locally committed, P0-only |
-| Prepared staging integration | `891f1ab` | Local only; candidate plus deployment safeguard |
+| Deployment safeguard | `891f1ab` | Local only; pre-migration backup/conflict gate |
+| Release documentation | Subsequent local commits | Local only; same fast-forward-only integration branch |
 | Production | N/A | Not accessed or modified |
 
 The integration is a fast-forward from the staging baseline. No force push,

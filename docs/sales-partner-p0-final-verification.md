@@ -7,7 +7,7 @@ Date: 2026-12-12
 - Candidate branch: `release/sales-partner-p0`
 - Baseline: `522ea4f97a7a38c0104897ba4c613518191cbd90` (`staging` at isolation time)
 - Reviewed P0 commit: `4eeea542ae49622d8ce7587a473035b3c7eeebda` (`feat(sales-partners): harden activation, attribution and payout integrity`).
-- Local staging-integration head: `891f1ab` (`chore(staging): gate sales partner migration deployment`), a fast-forward-only continuation of the reviewed P0 commit.
+- Staging deployment safeguard: `891f1ab` (`chore(staging): gate sales partner migration deployment`), a fast-forward-only continuation of the reviewed P0 commit.
 - Candidate form: committed P0-only source plus a staging workflow safeguard. Neither revision has been pushed to `origin/staging`, deployed, or approved for staging.
 - Source snapshot: `/home/farid/mahkama-sales-partner-p0-snapshots/20261211T000000-sales-partner-isolation-preflight/source-snapshot.tar.gz` (SHA-256 `7e51d21912b23114705f3b8c3261424b76b800533e5fcb6df26e557bd30cb6d4`).
 
