@@ -46,15 +46,15 @@ failed migration must be treated as a potentially partial schema change.
 php artisan sales-partners:commission-rule-conflicts
 php artisan migrate --force
 php artisan sales-partners:commission-rule-conflicts
-php artisan sales-partners:activation-reconciliation-report --exit-zero
+php artisan sales-partners:activation-reconciliation-report
 php artisan about --only=environment
 ```
 
 `activation-reconciliation-report` is read-only. It reports historical
 activated attributions without a normal commission or with multiple normal
-activation commissions. Use its default non-zero exit status in a pre-release
-check if unresolved records should block the release; `--exit-zero` is for
-reporting an already-known backlog.
+activation commissions. Its default non-zero exit status must block a release
+when unresolved records exist. Do not use `--exit-zero` in a deployment,
+preflight, or release-validation command.
 
 ## Partial migration recovery
 

@@ -75,7 +75,7 @@ Run from the candidate container against the target environment after backup and
 
 ```bash
 php artisan sales-partners:commission-rule-conflicts
-php artisan sales-partners:activation-reconciliation-report --exit-zero
+php artisan sales-partners:activation-reconciliation-report
 ```
 
 Additionally inspect duplicate non-null `partner_payouts.payment_reference` values before the unique index is added. Resolve those through the approved financial data process; never delete or silently rename historical payout records to force a migration through.
