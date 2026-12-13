@@ -56,6 +56,9 @@ x-app-runtime: &app-runtime
 
   volumes:
     - public_uploads:/var/www/html/storage/app/public
+    # P1 payout evidence uses Laravel's private local disk. Keep it out of the
+    # public web container and persist it across app/queue/scheduler recreation.
+    - private_uploads:/var/www/html/storage/app/private
     # Service-account credentials remain host-managed and read-only. They are
     # never copied into the application image or a public filesystem.
     - ./storage/app/google:/run/finacourt-secrets/google:ro
@@ -265,6 +268,7 @@ networks:
 #
 # finacourt-staging_mysql_data
 # finacourt-staging_public_uploads
+# finacourt-staging_private_uploads
 #
 # These are separate from production.
 # =========================================================
@@ -273,3 +277,5 @@ volumes:
   mysql_data:
 
   public_uploads:
+
+  private_uploads:

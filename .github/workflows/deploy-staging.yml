@@ -47,36 +47,46 @@ jobs:
               -f docker-compose.staging.yml \
               build
 
-            # Read the migration state from MySQL directly. A failed database
-            # query must never be treated as an unapplied migration.
-            if ! p0_migration_rows="$(docker compose \
-              --env-file .env.staging \
-              -p finacourt-staging \
-              -f docker-compose.staging.yml \
-              exec -T db sh -lc 'mysql -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT COUNT(*) FROM migrations WHERE migration = '\''2026_12_06_000001_harden_sales_partner_financial_integrity'\'';"')"; then
-              echo "Unable to determine the Sales Partner P0 migration state." >&2
-              exit 1
-            fi
+            # Read every Sales Partner schema gate directly from MySQL. A
+            # database query failure is never treated as an unapplied migration.
+            # Keep this list explicit so a future P1 migration cannot silently
+            # bypass maintenance mode, backup, or financial preflight.
+            sales_partner_migrations=(
+              2026_12_06_000001_harden_sales_partner_financial_integrity
+              2026_12_12_000001_create_sales_partner_operations_tables
+              2026_12_13_000002_create_partner_payout_evidence_table
+            )
+            sales_partner_migration_pending=false
 
-            case "$p0_migration_rows" in
-              0)
-                p0_migration_pending=true
-                ;;
-              1)
-                p0_migration_pending=false
-                ;;
-              *)
-                echo "Unexpected Sales Partner P0 migration-row count: $p0_migration_rows" >&2
+            for migration in "${sales_partner_migrations[@]}"; do
+              if ! migration_rows="$(docker compose \
+                --env-file .env.staging \
+                -p finacourt-staging \
+                -f docker-compose.staging.yml \
+                exec -T db sh -lc "mysql -N -s -uroot -p\"\$MYSQL_ROOT_PASSWORD\" \"\$MYSQL_DATABASE\" -e \"SELECT COUNT(*) FROM migrations WHERE migration = '$migration';\"")"; then
+                echo "Unable to determine Sales Partner migration state." >&2
                 exit 1
-                ;;
-            esac
+              fi
 
-            # The Sales Partner P0 migration adds financial-integrity
-            # constraints. Stop staging traffic and workers before backup,
-            # preflight, and DDL so old services cannot create conflicting
-            # writes. A migration failure intentionally leaves those services
-            # stopped; do not perform a blind rollback or restore.
-            if [[ "$p0_migration_pending" == true ]]; then
+              case "$migration_rows" in
+                0)
+                  sales_partner_migration_pending=true
+                  ;;
+                1)
+                  ;;
+                *)
+                  echo "Unexpected Sales Partner migration-row count." >&2
+                  exit 1
+                  ;;
+              esac
+            done
+
+            # Sales Partner migrations include financial integrity and private
+            # payout-evidence records. Stop staging traffic and workers before
+            # backup, preflight, and DDL so old services cannot create
+            # conflicting writes. A migration failure intentionally leaves those
+            # services stopped; do not perform a blind rollback or restore.
+            if [[ "$sales_partner_migration_pending" == true ]]; then
               docker compose \
                 --env-file .env.staging \
                 -p finacourt-staging \
@@ -86,7 +96,7 @@ jobs:
               umask 077
               backup_directory="$HOME/backups/finacourt-staging"
               install -d -m 700 "$backup_directory"
-              backup_path="$backup_directory/finacourt-staging-pre-sales-partner-p0-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
+              backup_path="$backup_directory/finacourt-staging-pre-sales-partner-migrations-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
 
               docker compose \
                 --env-file .env.staging \
@@ -128,8 +138,8 @@ jobs:
             fi
 
             # Apply migrations with the new image before application services
-            # are replaced, so no request can observe P0 code with a pre-P0
-            # schema.  Laravel exits non-zero if the migration fails.
+            # are replaced, so no request can observe P0/P1 code with a
+            # pre-migration schema. Laravel exits non-zero if migration fails.
             docker compose \
               --env-file .env.staging \
               -p finacourt-staging \
