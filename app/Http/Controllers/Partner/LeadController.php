@@ -46,6 +46,11 @@ class LeadController extends Controller
     public function show(Request $request, SalesLead $lead): Response
     {
         $this->owned($request, $lead);
+        $lead->load([
+            'partner',
+            'activities.actor:id,name',
+            'followUpTasks.events.actor:id,name',
+        ]);
 
         return Inertia::render('Partner/Leads/Show', [
             'lead' => [
@@ -60,6 +65,41 @@ class LeadController extends Controller
                     ->map(fn ($status) => ['value' => $status->value, 'label' => $status->label()])
                     ->values(),
                 'can_edit' => $lead->partner->isActive() && $lead->conflict_status->value !== 'disputed',
+                'can_operate' => $lead->partner->isActive()
+                    && $lead->conflict_status->value !== 'disputed'
+                    && ! in_array($lead->status, [SalesLeadStatus::Won, SalesLeadStatus::Lost, SalesLeadStatus::Expired], true),
+                'activities' => $lead->activities->sortByDesc('occurred_at')->values()->map(fn ($activity) => [
+                    'id' => $activity->getKey(),
+                    'type' => $activity->activity_type->value,
+                    'type_label' => $activity->activity_type->label(),
+                    'channel' => $activity->channel,
+                    'outcome' => $activity->outcome?->value,
+                    'outcome_label' => $activity->outcome?->label(),
+                    'objection_category' => $activity->objection_category?->value,
+                    'objection_label' => $activity->objection_category?->label(),
+                    'notes' => $activity->notes,
+                    'next_action' => $activity->next_action,
+                    'occurred_at' => $activity->occurred_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                    'source' => $activity->source,
+                    'actor_name' => $activity->actor?->name ?? 'System',
+                ]),
+                'follow_ups' => $lead->followUpTasks->sortBy('scheduled_at')->values()->map(fn ($task) => [
+                    'id' => $task->getKey(),
+                    'next_action' => $task->next_action,
+                    'priority' => $task->priority->value,
+                    'status' => $task->status->value,
+                    'scheduled_at' => $task->scheduled_at->setTimezone(config('sales_partners.timezone'))->format('Y-m-d\\TH:i'),
+                    'scheduled_label' => $task->scheduled_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                    'is_overdue' => $task->isOverdue(),
+                    'completion_notes' => $task->completion_notes,
+                    'cancellation_reason' => $task->cancellation_reason,
+                    'events' => $task->events->sortByDesc('created_at')->values()->map(fn ($event) => [
+                        'event' => $event->event,
+                        'notes' => $event->notes,
+                        'created_at' => $event->created_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                        'actor_name' => $event->actor?->name ?? 'System',
+                    ]),
+                ]),
             ],
         ]);
     }

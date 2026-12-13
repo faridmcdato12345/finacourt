@@ -66,6 +66,10 @@ use App\Http\Controllers\Owner\VisibilityController as OwnerVisibilityController
 use App\Http\Controllers\Owner\VisibilityLinkController as OwnerVisibilityLinkController;
 use App\Http\Controllers\Partner\DashboardController as PartnerDashboardController;
 use App\Http\Controllers\Partner\LeadController as PartnerLeadController;
+use App\Http\Controllers\Partner\LeadActivityController as PartnerLeadActivityController;
+use App\Http\Controllers\Partner\FollowUpTaskController as PartnerFollowUpTaskController;
+use App\Http\Controllers\Partner\FinancialStatementController as PartnerFinancialStatementController;
+use App\Http\Controllers\Partner\PartnerPayoutEvidenceController as PartnerPayoutEvidenceController;
 use App\Http\Controllers\Platform\AnalyticsController as PlatformAnalyticsController;
 use App\Http\Controllers\Platform\ActivationOutcomeResolutionController as PlatformActivationOutcomeResolutionController;
 use App\Http\Controllers\Platform\CommissionEntryController as PlatformCommissionEntryController;
@@ -77,10 +81,12 @@ use App\Http\Controllers\Platform\OwnerPayoutController as PlatformOwnerPayoutCo
 use App\Http\Controllers\Platform\OwnerPayoutStatementController as PlatformOwnerPayoutStatementController;
 use App\Http\Controllers\Platform\OwnerSettlementController as PlatformOwnerSettlementController;
 use App\Http\Controllers\Platform\PartnerPayoutController as PlatformPartnerPayoutController;
+use App\Http\Controllers\Platform\PartnerPayoutEvidenceController as PlatformPartnerPayoutEvidenceController;
 use App\Http\Controllers\Platform\PaymentRefundController as PlatformPaymentRefundController;
 use App\Http\Controllers\Platform\PaymentSettingsController as PlatformPaymentSettingsController;
 use App\Http\Controllers\Platform\SalesController as PlatformSalesController;
 use App\Http\Controllers\Platform\SalesLeadController as PlatformSalesLeadController;
+use App\Http\Controllers\Platform\SalesOperationsController;
 use App\Http\Controllers\Platform\SalesPartnerController as PlatformSalesPartnerController;
 use App\Http\Controllers\Platform\VenueApplicationController as PlatformVenueApplicationController;
 use App\Http\Controllers\Platform\VenueDirectoryController as PlatformVenueDirectoryController;
@@ -582,6 +588,15 @@ Route::prefix('partner')->name('partner.')->middleware(['auth', 'sales.partner',
     Route::get('/leads/{lead}', [PartnerLeadController::class, 'show'])->name('leads.show');
     Route::put('/leads/{lead}', [PartnerLeadController::class, 'update'])->name('leads.update');
     Route::patch('/leads/{lead}/status', [PartnerLeadController::class, 'transition'])->name('leads.transition');
+    Route::post('/leads/{lead}/activities', [PartnerLeadActivityController::class, 'store'])->name('leads.activities.store');
+    Route::post('/leads/{lead}/follow-ups', [PartnerFollowUpTaskController::class, 'store'])->name('leads.follow-ups.store');
+    Route::get('/tasks', [PartnerFollowUpTaskController::class, 'index'])->name('tasks.index');
+    Route::post('/follow-ups/{task}/complete', [PartnerFollowUpTaskController::class, 'complete'])->name('follow-ups.complete');
+    Route::post('/follow-ups/{task}/reschedule', [PartnerFollowUpTaskController::class, 'reschedule'])->name('follow-ups.reschedule');
+    Route::post('/follow-ups/{task}/cancel', [PartnerFollowUpTaskController::class, 'cancel'])->name('follow-ups.cancel');
+    Route::get('/statements', PartnerFinancialStatementController::class)->name('statements.index');
+    Route::get('/payouts/{payout}/evidence/{evidence}', [PartnerPayoutEvidenceController::class, 'download'])
+        ->name('payouts.evidence.download');
 });
 
 Route::prefix('platform')->name('platform.')->middleware(['auth', 'platform.admin', 'throttle:authenticated'])->group(function () {
@@ -640,6 +655,8 @@ Route::prefix('platform')->name('platform.')->middleware(['auth', 'platform.admi
     Route::post('/directory/{directoryListing}/revoke-claimed-venue', [PlatformVenueDirectoryController::class, 'revokeClaimedVenue'])->name('directory.claimed-venue.revoke');
     Route::patch('/directory/reports/{report}', [PlatformVenueDirectoryController::class, 'reviewReport'])->name('directory.reports.review');
     Route::get('/sales', PlatformSalesController::class)->name('sales.index');
+    Route::get('/sales/operations', SalesOperationsController::class)->name('sales.operations.index');
+    Route::get('/sales/leads/{lead}', [PlatformSalesLeadController::class, 'show'])->name('sales.leads.show');
     Route::post('/sales/partners', [PlatformSalesPartnerController::class, 'store'])->name('sales.partners.store');
     Route::patch('/sales/partners/{partner}', [PlatformSalesPartnerController::class, 'update'])->name('sales.partners.update');
     Route::patch('/sales/leads/{lead}/status', [PlatformSalesLeadController::class, 'transition'])->name('sales.leads.transition');
@@ -655,6 +672,10 @@ Route::prefix('platform')->name('platform.')->middleware(['auth', 'platform.admi
     Route::post('/sales/payouts/{payout}/approve', [PlatformPartnerPayoutController::class, 'approve'])->name('sales.payouts.approve');
     Route::post('/sales/payouts/{payout}/pay', [PlatformPartnerPayoutController::class, 'pay'])->name('sales.payouts.pay');
     Route::post('/sales/payouts/{payout}/cancel', [PlatformPartnerPayoutController::class, 'cancel'])->name('sales.payouts.cancel');
+    Route::post('/sales/payouts/{payout}/evidence', [PlatformPartnerPayoutEvidenceController::class, 'store'])
+        ->name('sales.payouts.evidence.store');
+    Route::get('/sales/payouts/{payout}/evidence/{evidence}', [PlatformPartnerPayoutEvidenceController::class, 'download'])
+        ->name('sales.payouts.evidence.download');
 });
 
 Route::get('/{sportSlug}/{citySlug}', [DiscoveryController::class, 'sportCity'])

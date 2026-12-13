@@ -134,6 +134,10 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD:-court_secret}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_secret}
       MYSQL_TEST_DATABASE: ${DB_TEST_DATABASE:-court_marketplace_test}
+      # MySQL 8.4's entrypoint reads this while running init scripts. Set an
+      # explicit false value so a fresh disposable database starts reliably
+      # under `set -u` in local and browser-test environments.
+      MYSQL_ONETIME_PASSWORD: "false"
     ports:
       - "${DB_PORT_FORWARD:-33060}:3306"
     volumes:

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'sales_partner_profile_id', 'assigned_by_user_id', 'business_name',
@@ -71,6 +72,18 @@ class SalesLead extends Model
     public function activationOutcome(): HasOne
     {
         return $this->hasOne(SalesPartnerActivationOutcome::class);
+    }
+
+    /** @return HasMany<SalesLeadActivity, $this> */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(SalesLeadActivity::class);
+    }
+
+    /** @return HasMany<SalesFollowUpTask, $this> */
+    public function followUpTasks(): HasMany
+    {
+        return $this->hasMany(SalesFollowUpTask::class);
     }
 
     protected function casts(): array

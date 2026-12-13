@@ -8,6 +8,10 @@ e2e_port="${E2E_PORT:-8010}"
 # developer environment. The default remains stable for existing local/CI use.
 e2e_container="${E2E_CONTAINER:-finacourt-booking-concurrency-e2e}"
 e2e_database="court_marketplace_test"
+# This is an intentionally non-production key that keeps the browser server
+# and the disposable Artisan containers able to read the same encrypted test
+# fixtures. It must never be used outside this local E2E harness.
+e2e_app_key="${E2E_APP_KEY:-base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}"
 hot_file="public/hot"
 hot_backup=""
 
@@ -40,19 +44,20 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-docker compose up -d db
+APP_KEY="$e2e_app_key" docker compose up -d db
 
 # TestCase also validates this at application boot. Keep this explicit so the
 # destructive reset is obvious in shell history and review.
-docker compose --profile tools run --rm -T \
+APP_KEY="$e2e_app_key" docker compose --profile tools run --rm -T \
     -e APP_ENV=testing \
     -e DB_DATABASE="$e2e_database" \
     -e PLATFORM_ADMIN_NAME='E2E Platform Admin' \
     -e PLATFORM_ADMIN_EMAIL='e2e.platform.admin@finacourt.test' \
     -e PLATFORM_ADMIN_PASSWORD='finacourt-e2e-platform-only' \
     test php artisan migrate:fresh --seed --force
-docker compose --profile tools run --rm -T \
+APP_KEY="$e2e_app_key" docker compose --profile tools run --rm -T \
     -e APP_ENV=testing \
+    -e APP_KEY="$e2e_app_key" \
     -e DB_DATABASE="$e2e_database" \
     test php artisan db:seed --class=Database\\Seeders\\DemoVideoSeeder --force
 
@@ -101,7 +106,7 @@ for attempt in $(seq 1 30); do
     sleep 1
 done
 
-e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2E/sales-partner-p0.spec.js}"
+e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2E/sales-partner-p0.spec.js tests/E2E/sales-partner-p1a.spec.js tests/E2E/sales-partner-p1b-p1c.spec.js}"
 
 # The default executes the booking and Sales Partner browser regressions. A
 # specific disposable-suite file may be supplied for focused local debugging.
@@ -110,5 +115,6 @@ e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2
 E2E_BASE_URL="http://127.0.0.1:${e2e_port}" \
 E2E_DB_CHECK=1 \
 E2E_DB_DATABASE="$e2e_database" \
+E2E_APP_KEY="$e2e_app_key" \
 E2E_DB_COMPOSE_COMMAND='docker compose --profile tools' \
 npx playwright test $e2e_test_files "$@"

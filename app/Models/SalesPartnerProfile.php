@@ -56,6 +56,12 @@ class SalesPartnerProfile extends Model
         return $this->hasMany(PartnerPayout::class);
     }
 
+    /** @return HasMany<SalesFollowUpTask, $this> */
+    public function followUpTasks(): HasMany
+    {
+        return $this->hasMany(SalesFollowUpTask::class);
+    }
+
     protected function casts(): array
     {
         return [

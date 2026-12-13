@@ -13,9 +13,62 @@ use App\SalesPartners\LeadManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class SalesLeadController extends Controller
 {
+    /**
+     * Read-only P1A oversight. Administrative lifecycle and financial actions
+     * remain on the existing sales administration page.
+     */
+    public function show(SalesLead $lead): Response
+    {
+        $lead->load([
+            'partner.user:id,name,email',
+            'activities.actor:id,name',
+            'followUpTasks.events.actor:id,name',
+        ]);
+
+        return Inertia::render('Platform/Sales/LeadOperations', [
+            'lead' => [
+                'id' => $lead->getKey(),
+                'business_name' => $lead->business_name,
+                'city' => $lead->city,
+                'status_label' => $lead->status->label(),
+                'conflict_status' => $lead->conflict_status->value,
+                'partner' => [
+                    'name' => $lead->partner->user->name,
+                    'email' => $lead->partner->user->email,
+                ],
+                'activities' => $lead->activities->sortByDesc('occurred_at')->values()->map(fn ($activity) => [
+                    'id' => $activity->getKey(),
+                    'type' => $activity->activity_type->label(),
+                    'outcome' => $activity->outcome?->label(),
+                    'objection' => $activity->objection_category?->label(),
+                    'notes' => $activity->notes,
+                    'next_action' => $activity->next_action,
+                    'source' => $activity->source,
+                    'actor' => $activity->actor?->name ?? 'System',
+                    'occurred_at' => $activity->occurred_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                ]),
+                'follow_ups' => $lead->followUpTasks->sortByDesc('scheduled_at')->values()->map(fn ($task) => [
+                    'id' => $task->getKey(),
+                    'next_action' => $task->next_action,
+                    'priority' => $task->priority->value,
+                    'status' => $task->status->value,
+                    'scheduled_at' => $task->scheduled_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                    'events' => $task->events->sortByDesc('created_at')->values()->map(fn ($event) => [
+                        'event' => $event->event,
+                        'actor' => $event->actor?->name ?? 'System',
+                        'notes' => $event->notes,
+                        'created_at' => $event->created_at->setTimezone(config('sales_partners.timezone'))->format('M j, Y g:i A'),
+                    ]),
+                ]),
+            ],
+        ]);
+    }
+
     public function transition(Request $request, SalesLead $lead, LeadManager $manager): RedirectResponse
     {
         $validated = $request->validate(['status' => ['required', Rule::enum(SalesLeadStatus::class)]]);

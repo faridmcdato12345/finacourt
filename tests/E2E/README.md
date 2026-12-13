@@ -1,8 +1,13 @@
 # Booking concurrency UX browser tests
 
-`booking-concurrency.spec.js` exercises the browser experience only. It is
-deliberately separate from the PHP concurrency suite in
-`tests/Feature/BookingConcurrencyTest.php`.
+The browser suites exercise the browser experience only. Booking concurrency
+is deliberately separate from the PHP concurrency suite in
+`tests/Feature/BookingConcurrencyTest.php`. `sales-partner-p1a.spec.js`
+exercises activity recording, follow-up scheduling, dashboard visibility, and
+the invariant that these operational records do not change protected lead
+lifecycle status. `sales-partner-p1b-p1c.spec.js` exercises filtered platform
+reporting, private payout-evidence upload plus audit creation, partner/platform
+authorization isolation, and the partner statement at a mobile viewport.
 
 ## Safe execution
 

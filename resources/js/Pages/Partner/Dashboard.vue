@@ -2,7 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import PartnerLayout from '../../Layouts/PartnerLayout.vue';
 
-defineProps({ partner: Object, metrics: Object, leads: Array, payouts: Array });
+defineProps({ partner: Object, metrics: Object, leads: Array, payouts: Array, operations: Object });
 </script>
 
 <template>
@@ -23,8 +23,12 @@ defineProps({ partner: Object, metrics: Object, leads: Array, payouts: Array });
             </section>
 
             <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-                <article v-for="(value, key) in metrics" :key="key" class="app-card p-5"><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">{{ key.replaceAll('_', ' ') }}</p><p class="mt-2 text-2xl font-semibold text-slate-950">{{ ['pending', 'available', 'paid'].includes(key) ? `₱${value}` : value }}</p></article>
+                <article v-for="key in ['leads', 'awaiting_contact', 'recorded_activities', 'interested', 'demonstrations', 'follow_ups_due_today', 'overdue_follow_ups', 'onboarding', 'verified_attributed_activations', 'lead_to_activation_rate']" :key="key" class="app-card p-5"><p class="text-xs font-semibold uppercase tracking-wider text-slate-400">{{ key.replaceAll('_', ' ') }}</p><p class="mt-2 text-2xl font-semibold text-slate-950">{{ key === 'lead_to_activation_rate' ? (metrics[key] === null ? '—' : `${metrics[key]}%`) : metrics[key] }}</p></article>
             </section>
+
+            <section class="app-card overflow-hidden"><div class="flex flex-col gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p class="eyebrow">Operational view</p><h2 class="mt-1 text-xl font-semibold">Today, overdue, and upcoming</h2><p class="mt-1 text-sm text-slate-500">{{ operations.from }} to {{ operations.until }} · conversion uses leads registered in this selected cohort.</p></div><Link href="/partner/tasks" class="text-sm font-semibold text-court-700">Manage tasks →</Link></div><div class="grid divide-y divide-slate-100 lg:grid-cols-3 lg:divide-x lg:divide-y-0"><div v-for="[title, items] in [['Today', operations.today], ['Overdue', operations.overdue], ['Upcoming', operations.upcoming]]" :key="title" class="p-5"><h3 class="font-semibold text-slate-900">{{ title }} <span class="text-slate-400">({{ items.length }})</span></h3><div class="mt-3 space-y-3"><Link v-for="task in items" :key="task.id" :href="`/partner/leads/${task.lead_id}`" class="block rounded-lg bg-slate-50 p-3 hover:bg-court-50"><p class="text-sm font-semibold">{{ task.lead }}</p><p class="mt-1 text-xs text-slate-500">{{ task.next_action }} · {{ task.scheduled_at }}</p></Link><p v-if="!items.length" class="text-sm text-slate-500">Nothing here.</p></div></div></div></section>
+
+            <section class="grid gap-6 lg:grid-cols-2"><div class="app-card p-6"><p class="eyebrow">Recent activity</p><h2 class="mt-1 text-xl font-semibold">What was recorded</h2><div class="mt-4 space-y-3"><Link v-for="entry in operations.recent_activities" :key="`${entry.lead_id}-${entry.occurred_at}-${entry.type}`" :href="`/partner/leads/${entry.lead_id}`" class="block border-l-2 border-court-200 pl-3"><p class="text-sm font-semibold">{{ entry.type }} · {{ entry.lead }}</p><p class="mt-1 text-xs text-slate-500">{{ entry.occurred_at }}</p></Link><p v-if="!operations.recent_activities.length" class="text-sm text-slate-500">No activities in this range.</p></div></div><div class="app-card p-6"><p class="eyebrow">Needs attention</p><h2 class="mt-1 text-xl font-semibold">New leads with no activity</h2><div class="mt-4 space-y-3"><Link v-for="lead in operations.needs_attention" :key="lead.id" :href="`/partner/leads/${lead.id}`" class="block rounded-lg bg-amber-50 p-3 text-sm font-semibold text-amber-950">{{ lead.business_name }} <span class="font-normal text-amber-800">· {{ lead.city }}</span></Link><p v-if="!operations.needs_attention.length" class="text-sm text-slate-500">All clear.</p></div></div></section>
 
             <section class="app-card overflow-hidden">
                 <div class="grid gap-6 p-6 lg:grid-cols-[1fr_auto] lg:items-center">

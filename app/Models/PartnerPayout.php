@@ -27,6 +27,12 @@ class PartnerPayout extends Model
         return $this->hasMany(CommissionEntry::class);
     }
 
+    /** @return HasMany<PartnerPayoutEvidence, $this> */
+    public function evidence(): HasMany
+    {
+        return $this->hasMany(PartnerPayoutEvidence::class)->latest('id');
+    }
+
     protected function casts(): array
     {
         return [

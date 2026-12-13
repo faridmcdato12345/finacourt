@@ -107,7 +107,7 @@ class SalesController extends Controller
                     'reason' => $entry->reason,
                     'created_at' => $entry->created_at->toDateString(),
                 ]),
-            'payouts' => PartnerPayout::query()->with('partner.user:id,name')->latest()->limit(100)->get()->map(fn ($payout) => [
+            'payouts' => PartnerPayout::query()->with(['partner.user:id,name', 'evidence.uploader:id,name'])->latest()->limit(100)->get()->map(fn ($payout) => [
                 'id' => $payout->getKey(),
                 'partner' => $payout->partner->user->name,
                 'amount' => $payout->amount,
@@ -116,6 +116,13 @@ class SalesController extends Controller
                 'period_started_at' => $payout->period_started_at->toDateString(),
                 'period_ended_at' => $payout->period_ended_at->toDateString(),
                 'reference' => $payout->payment_reference,
+                'evidence' => $payout->evidence->map(fn ($evidence) => [
+                    'id' => $evidence->getKey(),
+                    'name' => $evidence->original_name,
+                    'uploaded_at' => $evidence->created_at?->toIso8601String(),
+                    'uploaded_by' => $evidence->uploader?->name,
+                    'download_url' => route('platform.sales.payouts.evidence.download', [$payout, $evidence]),
+                ]),
             ]),
             'organizations' => Organization::query()
                 ->with(['venues:id,organization_id,name', 'memberships' => fn ($query) => $query->where('role', MembershipRole::Owner)->with('user:id,name,email')])
