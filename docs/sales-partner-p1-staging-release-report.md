@@ -142,10 +142,19 @@ log showed the corresponding P1 assets were built. This indicates the
 long-running code-serving services were not reliably recreated after their
 `latest` image tags changed.
 
-The deployment workflow is corrected to explicitly recreate only `app`,
-`web`, `queue`, and `scheduler` after a successful migration:
+The first correction explicitly recreated only `app`, `web`, `queue`, and
+`scheduler` after a successful migration, but the external checks still found
+the P0 route and asset map. The second workflow-log review identified the
+cause: Compose built `app` and `web` in parallel, and the `web` target reused
+an older cached `COPY --from=app` layer even while the P1 Vite build itself
+succeeded.
+
+The deployment workflow now builds `app` first and rebuilds the asset-serving
+`web` image without cache before recreating the services:
 
 ```sh
+docker compose ... build app
+docker compose ... build --no-cache web
 docker compose ... up -d --no-deps --remove-orphans --force-recreate \
   app queue scheduler web
 ```
@@ -154,13 +163,16 @@ docker compose ... up -d --no-deps --remove-orphans --force-recreate \
 Migrations still run before service recreation, so the corrected runtime cannot
 serve P1 code before its P1 schema is present. A fresh workflow run plus
 external route and manifest smoke checks are required before founder acceptance
-can begin.
+can begin. The workflow now fails closed unless the three protected P1 routes
+return the expected unauthenticated `302` response and the served manifest
+contains the three P1 page entries. These checks reveal no credentials,
+financial records, or private evidence.
 
 ## Current release decision
 
 **P1 STAGING RELEASE BLOCKED.**
 
-Blocker: the initial workflow succeeded but served stale P0 runtime artifacts.
-The focused service-recreation correction is pending validation through a new
+Blocker: two successful workflow runs served stale P0 runtime artifacts. The
+focused build-order/cache correction is pending validation through a new
 staging workflow run. Founder manual acceptance, server-side operational
 checks listed above, and production approval remain pending.

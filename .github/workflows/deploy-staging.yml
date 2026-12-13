@@ -41,11 +41,22 @@ jobs:
             git checkout staging
             git reset --hard origin/staging
 
+            # Build the PHP application before the Nginx image. BuildKit can
+            # otherwise build both targets in parallel and reuse an older
+            # cached `COPY --from=app` layer in the web image. The web image is
+            # intentionally rebuilt without cache because it serves the Vite
+            # manifest and public assets directly.
             docker compose \
               --env-file .env.staging \
               -p finacourt-staging \
               -f docker-compose.staging.yml \
-              build
+              build app
+
+            docker compose \
+              --env-file .env.staging \
+              -p finacourt-staging \
+              -f docker-compose.staging.yml \
+              build --no-cache web
 
             # Read every Sales Partner schema gate directly from MySQL. A
             # database query failure is never treated as an unapplied migration.
@@ -180,6 +191,43 @@ jobs:
               --silent \
               --show-error \
               https://staging.finacourt.asia/up
+
+            # Verify the public runtime rather than only the Docker build.
+            # These P1 routes must reach auth (302), not an older application's
+            # 404 handler, and the built web image must expose their pages.
+            for p1_route in \
+              /partner/tasks \
+              /partner/statements \
+              /platform/sales/operations; do
+              route_status="$(curl \
+                --silent \
+                --show-error \
+                --output /dev/null \
+                --write-out '%{http_code}' \
+                "https://staging.finacourt.asia${p1_route}")"
+
+              if [[ "$route_status" != "302" ]]; then
+                echo "Staging runtime failed P1 route verification." >&2
+                exit 1
+              fi
+            done
+
+            manifest="$(curl \
+              --fail \
+              --silent \
+              --show-error \
+              -H 'Cache-Control: no-cache' \
+              https://staging.finacourt.asia/build/manifest.json)"
+
+            for p1_page in \
+              'resources/js/Pages/Partner/Tasks/Index.vue' \
+              'resources/js/Pages/Partner/Statements/Index.vue' \
+              'resources/js/Pages/Platform/Sales/Operations.vue'; do
+              if ! grep -Fq "$p1_page" <<< "$manifest"; then
+                echo "Staging runtime failed P1 asset-manifest verification." >&2
+                exit 1
+              fi
+            done
 
             echo "Staging deployment successful."
           EOF
