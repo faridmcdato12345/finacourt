@@ -61,7 +61,7 @@ created_database=1
 docker compose --profile tools run --rm --no-deps -T \
   -e DB_DATABASE="$database" \
   -e FINACOURT_CONCURRENCY_METRICS_FILE="$metrics" \
-  test sh -lc "php artisan migrate:fresh --force && php artisan test tests/Integration/SalesPartnerConcurrencyTest.php && cat '$metrics'" &
+  test sh -lc "php artisan migrate:fresh --force && php artisan test tests/Integration/SalesPartnerConcurrencyTest.php tests/Integration/SalesPartnerRecruitmentConcurrencyTest.php && cat '$metrics'" &
 test_pid=$!
 
 wait "$test_pid"

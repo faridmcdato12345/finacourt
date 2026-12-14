@@ -106,7 +106,7 @@ for attempt in $(seq 1 30); do
     sleep 1
 done
 
-e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2E/sales-partner-p0.spec.js tests/E2E/sales-partner-p1a.spec.js tests/E2E/sales-partner-p1b-p1c.spec.js}"
+e2e_test_files="${E2E_TEST_FILES:-tests/E2E/booking-concurrency.spec.js tests/E2E/sales-partner-p0.spec.js tests/E2E/sales-partner-p1a.spec.js tests/E2E/sales-partner-p1b-p1c.spec.js tests/E2E/sales-partner-p1d.spec.js}"
 
 # The default executes the booking and Sales Partner browser regressions. A
 # specific disposable-suite file may be supplied for focused local debugging.

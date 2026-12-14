@@ -18,6 +18,8 @@ const navigationItems = [
     { href: '/platform/venue-applications', label: 'Venue applications' },
     { href: '/platform/directory', label: 'Venue guide' },
     { href: '/platform/sales', label: 'Sales partners' },
+    { href: '/platform/sales/applications', label: 'Partner applications' },
+    { href: '/platform/sales/recruitment-settings', label: 'Recruitment settings' },
 ];
 
 function isActive(href) {

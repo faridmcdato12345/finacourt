@@ -8,6 +8,9 @@ the invariant that these operational records do not change protected lead
 lifecycle status. `sales-partner-p1b-p1c.spec.js` exercises filtered platform
 reporting, private payout-evidence upload plus audit creation, partner/platform
 authorization isolation, and the partner statement at a mobile viewport.
+`sales-partner-p1d.spec.js` covers the public recruitment form's mandatory
+consents and normalization, plus the platform administrator's review workflow
+and resulting immutable audit record.
 
 ## Safe execution
 
@@ -17,6 +20,7 @@ server on `127.0.0.1:8010`, and uses the array mailer. It refuses to run on
 another database.
 
 ```bash
+npm ci
 npx playwright install chromium
 scripts/e2e/run-booking-concurrency-ux.sh
 ```

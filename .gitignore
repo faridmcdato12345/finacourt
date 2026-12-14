@@ -40,6 +40,9 @@ Thumbs.db
 !/docs/notification-manual-testing.md
 !/docs/notification-staging-deployment.md
 !/docs/notification-test-report.md
+!/docs/sales-partner-p1d-testing-report.md
+!/docs/sales-partner-p1d-staging-checklist.md
+!/docs/sales-partner-p1d-release-checklist.md
 !/docs/integrations/
 /docs/integrations/*
 !/docs/integrations/google-business-profile.md
