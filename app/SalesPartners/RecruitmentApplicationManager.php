@@ -11,6 +11,7 @@ use App\Models\SalesPartnerProfile;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -57,6 +58,7 @@ class RecruitmentApplicationManager
             ]);
             $this->event($application, 'application.submitted');
             $this->queueVerification($application, $token);
+            $this->notifyPlatformAdministratorsOfSubmission($application);
 
             return $application;
         }, 5);
@@ -198,8 +200,11 @@ class RecruitmentApplicationManager
             if ($application->status !== SalesPartnerApplicationStatus::PendingReview && $application->status !== SalesPartnerApplicationStatus::UnderReview) {
                 throw ValidationException::withMessages(['application' => 'This application cannot be approved from its current status.']);
             }
-            if ($application->email_verified_at === null || ! $this->eligibleAccount($application)) {
-                throw ValidationException::withMessages(['application' => 'This application is not eligible for activation.']);
+            if ($application->email_verified_at === null) {
+                throw ValidationException::withMessages(['application' => 'The applicant must verify their email address before this application can be approved.']);
+            }
+            if (($ineligibilityReason = $this->accountIneligibilityReason($application)) !== null) {
+                throw ValidationException::withMessages(['application' => $ineligibilityReason]);
             }
             if (! $this->eligibility->canReserveCapacity($settings)) {
                 throw ValidationException::withMessages(['application' => 'Partner capacity has been reached.']);
@@ -347,10 +352,23 @@ class RecruitmentApplicationManager
         return '+63'.$digits;
     }
 
-    private function eligibleAccount(SalesPartnerApplication $application): bool
+    private function accountIneligibilityReason(SalesPartnerApplication $application): ?string
     {
         $user = User::query()->where('email', $application->normalized_email)->first();
-        return $user === null || (! $user->is_platform_admin && ! $user->memberships()->exists() && ! $user->salesPartnerProfile()->exists());
+        if ($user === null) {
+            return null;
+        }
+        if ($user->is_platform_admin) {
+            return 'This email belongs to a platform administrator account and cannot be approved as a Sales Partner.';
+        }
+        if ($user->memberships()->exists()) {
+            return 'This email belongs to an existing court owner or tenant account and cannot be approved as a Sales Partner.';
+        }
+        if ($user->salesPartnerProfile()->exists()) {
+            return 'This email already has a Sales Partner profile and cannot be approved again.';
+        }
+
+        return null;
     }
     private function byEmailToken(string $token, bool $lock): SalesPartnerApplication
     {
@@ -368,6 +386,39 @@ class RecruitmentApplicationManager
     {
         SalesPartnerApplicationEvent::query()->create(['sales_partner_application_id' => $application->getKey(), 'actor_user_id' => $actor?->getKey(), 'action' => $action, 'metadata' => $metadata ?: null]);
     }
+    private function notifyPlatformAdministratorsOfSubmission(SalesPartnerApplication $application): void
+    {
+        $administrators = User::query()
+            ->where('is_platform_admin', true)
+            ->whereNotNull('email')
+            ->get(['id', 'name', 'email']);
+
+        if ($administrators->isEmpty()) {
+            return;
+        }
+
+        $location = collect([$application->city, $application->province])->filter()->join(', ');
+        $mailContent = [
+            'subject' => "New Sales Partner application: {$application->fullName()}",
+            'heading' => 'New Sales Partner application received',
+            'body' => "{$application->fullName()} ({$application->email}) from {$location} (territory: {$application->territory}) submitted a Sales Partner application. Email verification is still required before review and approval.",
+            'action_url' => route('platform.sales.applications.show', $application),
+            'action_label' => 'Review application',
+        ];
+
+        foreach ($administrators as $administrator) {
+            try {
+                Mail::to($administrator->email)->queue(new SalesPartnerApplicationMail($mailContent));
+            } catch (\Throwable $exception) {
+                Log::error('Sales partner application admin notification could not be queued.', [
+                    'application_id' => $application->getKey(),
+                    'admin_user_id' => $administrator->getKey(),
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+    }
+
     private function queueVerification(SalesPartnerApplication $application, string $token): void
     {
         $this->queue($application, 'Verify your Sales Partner application', 'Verify your email to send your application to the FinACourt review team.', route('sales-partners.verify', ['token' => $token]), 'Verify email');

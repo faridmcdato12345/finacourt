@@ -465,6 +465,35 @@ class SalesPartnerRecruitmentTest extends TestCase
             ->assertSee('The password field must be at least 12 characters.');
     }
 
+    public function test_submission_notifies_platform_administrators_by_email_without_leaking_tokens_or_duplicating(): void
+    {
+        Mail::fake();
+        $this->openRecruitment();
+        $platformOwner = User::factory()->platformAdmin()->create(['email' => 'owner.admin@example.com']);
+        $regularUser = User::factory()->create(['email' => 'regular.player@example.com']);
+        $payload = $this->payload(['email' => 'new.applicant@example.com']);
+
+        $this->post(route('sales-partners.apply.store'), $payload)
+            ->assertRedirect(route('sales-partners.apply'))
+            ->assertSessionHas('status');
+
+        $application = SalesPartnerApplication::query()->sole();
+
+        Mail::assertQueued(SalesPartnerApplicationMail::class, fn (SalesPartnerApplicationMail $mail) => $mail->hasTo($platformOwner->email)
+            && str_contains($mail->mailContent['subject'], 'Ava Applicant')
+            && $mail->mailContent['action_url'] === route('platform.sales.applications.show', $application)
+            && ! str_contains((string) $mail->mailContent['action_url'], 'verify'));
+
+        Mail::assertNotQueued(SalesPartnerApplicationMail::class, fn (SalesPartnerApplicationMail $mail) => $mail->hasTo($regularUser->email));
+
+        // Duplicate submission must not notify platform administrators a second time.
+        $this->post(route('sales-partners.apply.store'), $payload)
+            ->assertRedirect(route('sales-partners.apply'));
+
+        $adminMailCount = Mail::queued(SalesPartnerApplicationMail::class, fn (SalesPartnerApplicationMail $mail) => $mail->hasTo($platformOwner->email))->count();
+        $this->assertSame(1, $adminMailCount);
+    }
+
     /** @param array<string, mixed> $overrides */
     private function openRecruitment(array $overrides = []): void
     {
