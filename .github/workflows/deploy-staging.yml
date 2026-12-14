@@ -32,7 +32,12 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh "$VPS_USER@$VPS_HOST" 'bash -s' << 'EOF'
+          # Materialize the deployment script into a remote temp file and run it
+          # with stdin redirected from /dev/null. Piping directly to `bash -s`
+          # allows child `docker compose exec -T` / `run` commands inside loops
+          # to drain the remaining script from stdin, causing bash to hit EOF
+          # and exit 0 prematurely before backup, migration, or rollout run.
+          ssh "$VPS_USER@$VPS_HOST" 'set -e; tmp=$(mktemp); trap "rm -f \"\$tmp\"" EXIT; cat > "$tmp"; bash "$tmp" </dev/null' << 'EOF'
             set -Eeuo pipefail
 
             cd ~/apps/finacourt-staging
