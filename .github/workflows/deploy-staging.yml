@@ -65,9 +65,11 @@ jobs:
             sales_partner_migrations=(
               2026_12_06_000001_harden_sales_partner_financial_integrity
               2026_12_12_000001_create_sales_partner_operations_tables
+              2026_12_13_000001_create_sales_partner_recruitment_tables
               2026_12_13_000002_create_partner_payout_evidence_table
             )
             sales_partner_migration_pending=false
+            p1d_migration_pending=false
 
             for migration in "${sales_partner_migrations[@]}"; do
               if ! migration_rows="$(docker compose \
@@ -82,6 +84,9 @@ jobs:
               case "$migration_rows" in
                 0)
                   sales_partner_migration_pending=true
+                  if [[ "$migration" == "2026_12_13_000001_create_sales_partner_recruitment_tables" ]]; then
+                    p1d_migration_pending=true
+                  fi
                   ;;
                 1)
                   ;;
@@ -157,6 +162,19 @@ jobs:
               -f docker-compose.staging.yml \
               run --rm --no-deps app php artisan migrate --force
 
+            if [[ "$p1d_migration_pending" == true ]]; then
+              p1d_enabled="$(docker compose \
+                --env-file .env.staging \
+                -p finacourt-staging \
+                -f docker-compose.staging.yml \
+                exec -T db sh -lc 'mysql -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT public_recruitment_enabled FROM sales_partner_recruitment_settings WHERE id = 1;"')"
+
+              if [[ "$p1d_enabled" != "0" ]]; then
+                echo "Blocked: P1D public recruitment must be disabled by default after migration." >&2
+                exit 1
+              fi
+            fi
+
             if ! docker compose \
               --env-file .env.staging \
               -p finacourt-staging \
@@ -193,12 +211,31 @@ jobs:
               https://staging.finacourt.asia/up
 
             # Verify the public runtime rather than only the Docker build.
-            # These P1 routes must reach auth (302), not an older application's
+            # Public recruitment landing/terms must return 200, protected
+            # P1/P1D routes must reach auth (302), not an older application's
             # 404 handler, and the built web image must expose their pages.
+            for public_p1d_route in \
+              /sales-partners \
+              /sales-partners/terms; do
+              public_status="$(curl \
+                --silent \
+                --show-error \
+                --output /dev/null \
+                --write-out '%{http_code}' \
+                "https://staging.finacourt.asia${public_p1d_route}")"
+
+              if [[ "$public_status" != "200" ]]; then
+                echo "Staging runtime failed P1D public route verification (${public_p1d_route} -> ${public_status})." >&2
+                exit 1
+              fi
+            done
+
             for p1_route in \
               /partner/tasks \
               /partner/statements \
-              /platform/sales/operations; do
+              /platform/sales/operations \
+              /platform/sales/applications \
+              /platform/sales/recruitment-settings; do
               route_status="$(curl \
                 --silent \
                 --show-error \
@@ -207,7 +244,7 @@ jobs:
                 "https://staging.finacourt.asia${p1_route}")"
 
               if [[ "$route_status" != "302" ]]; then
-                echo "Staging runtime failed P1 route verification." >&2
+                echo "Staging runtime failed P1/P1D route verification (${p1_route} -> ${route_status})." >&2
                 exit 1
               fi
             done
@@ -222,9 +259,12 @@ jobs:
             for p1_page in \
               'resources/js/Pages/Partner/Tasks/Index.vue' \
               'resources/js/Pages/Partner/Statements/Index.vue' \
-              'resources/js/Pages/Platform/Sales/Operations.vue'; do
+              'resources/js/Pages/Platform/Sales/Operations.vue' \
+              'resources/js/Pages/Platform/Sales/Applications.vue' \
+              'resources/js/Pages/Platform/Sales/ApplicationShow.vue' \
+              'resources/js/Pages/Platform/Sales/RecruitmentSettings.vue'; do
               if ! grep -Fq "$p1_page" <<< "$manifest"; then
-                echo "Staging runtime failed P1 asset-manifest verification." >&2
+                echo "Staging runtime failed P1/P1D asset-manifest verification (${p1_page})." >&2
                 exit 1
               fi
             done
